@@ -170,49 +170,19 @@ fun CoursesScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Sleek segmented tab bar
+            // Sleek animated segmented tab bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                com.logamee.app.ui.components.SegmentedPillBar(
+                    labels = listOf("我的教材", "多模态教材", "免费教材"),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf("我的教材", "多模态教材", "免费教材").forEachIndexed { idx, label ->
-                            val selected = selectedTab == idx
-                            Surface(
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                shadowElevation = if (selected) 1.dp else 0.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .clickable { selectedTab = idx }
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                        ),
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                )
             }
 
             val currentEmpty = when (selectedTab) {
@@ -234,9 +204,11 @@ fun CoursesScreen(
                     }
                 }
                 isRefreshing && currentEmpty -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    com.logamee.app.ui.components.ShimmerListPlaceholder(
+                        itemCount = 4,
+                        showThumbnail = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
                 errorMsg != null && currentEmpty -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -482,12 +454,8 @@ private fun EnrolledCourseCard(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { (pct / 100.0).toFloat() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
+            com.logamee.app.ui.components.AnimatedProgressBar(
+                targetProgress = (pct / 100.0).toFloat(),
                 color = if (isDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )

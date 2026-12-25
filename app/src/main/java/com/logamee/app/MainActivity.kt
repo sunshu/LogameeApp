@@ -5,6 +5,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -175,10 +181,55 @@ private fun LogameeRootApp(repository: LogameeRepository) {
             }
         }
     ) { innerPadding ->
+        val tabRoutes = remember { MainTab.entries.map { it.route }.toSet() }
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
+            enterTransition = {
+                val targetRoute = targetState.destination.route
+                if (targetRoute in tabRoutes) {
+                    fadeIn(animationSpec = tween(180))
+                } else {
+                    slideInHorizontally(
+                        initialOffsetX = { it / 4 },
+                        animationSpec = tween(240, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(200))
+                }
+            },
+            exitTransition = {
+                val targetRoute = targetState.destination.route
+                if (targetRoute in tabRoutes) {
+                    fadeOut(animationSpec = tween(140))
+                } else {
+                    slideOutHorizontally(
+                        targetOffsetX = { -it / 8 },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(160))
+                }
+            },
+            popEnterTransition = {
+                val initialRoute = initialState.destination.route
+                if (initialRoute in tabRoutes) {
+                    fadeIn(animationSpec = tween(160))
+                } else {
+                    slideInHorizontally(
+                        initialOffsetX = { -it / 8 },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(180))
+                }
+            },
+            popExitTransition = {
+                val initialRoute = initialState.destination.route
+                if (initialRoute in tabRoutes) {
+                    fadeOut(animationSpec = tween(140))
+                } else {
+                    slideOutHorizontally(
+                        targetOffsetX = { it / 4 },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(180))
+                }
+            }
         ) {
             composable("login") {
                 LoginScreen(

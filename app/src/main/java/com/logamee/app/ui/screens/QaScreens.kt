@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -126,48 +127,20 @@ fun QaListScreen(
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                com.logamee.app.ui.components.SegmentedPillBar(
+                    labels = listOf("最新", "热门"),
+                    selectedIndex = if (sortBy == "latest") 0 else 1,
+                    onSelect = { idx -> sortBy = if (idx == 0) "latest" else "hot" },
                     modifier = Modifier.width(180.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf("latest" to "最新", "hot" to "热门").forEach { (key, label) ->
-                            val selected = sortBy == key
-                            Surface(
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                shadowElevation = if (selected) 1.dp else 0.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .clickable { sortBy = key }
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 7.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                        ),
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                )
             }
 
             when {
-                isRefreshing && questions.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                isRefreshing && questions.isEmpty() -> com.logamee.app.ui.components.ShimmerListPlaceholder(
+                    itemCount = 5,
+                    showThumbnail = false,
+                    modifier = Modifier.fillMaxSize()
+                )
                 errorMsg != null && questions.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("加载失败：$errorMsg", color = MaterialTheme.colorScheme.error)
@@ -345,6 +318,7 @@ fun QaDetailScreen(
                         val savedItems by repository.offlineStore.readingLaterFlow.collectAsState()
                         val key = "qa:$questionId"
                         val isSaved = savedItems.any { it.key == key }
+                        val iconScale = com.logamee.app.ui.components.rememberBounceScale(isSaved)
                         IconButton(onClick = {
                             val q = question ?: return@IconButton
                             scope.launch {
@@ -362,7 +336,8 @@ fun QaDetailScreen(
                             Icon(
                                 imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 contentDescription = if (isSaved) "取消稍后阅读" else "加入稍后阅读",
-                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.scale(iconScale)
                             )
                         }
                     },

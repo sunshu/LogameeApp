@@ -255,12 +255,8 @@ fun ProfileScreen(
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { lp / 100f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp)),
+                        com.logamee.app.ui.components.AnimatedProgressBar(
+                            targetProgress = lp / 100f,
                             color = Color.White,
                             trackColor = Color.White.copy(alpha = 0.24f)
                         )

@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,10 +111,11 @@ fun BlogListScreen(
         }
     ) { innerPadding ->
         when {
-            isRefreshing && posts.isEmpty() -> Box(
-                Modifier.fillMaxSize().padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) { CircularProgressIndicator() }
+            isRefreshing && posts.isEmpty() -> com.logamee.app.ui.components.ShimmerListPlaceholder(
+                itemCount = 4,
+                showThumbnail = true,
+                modifier = Modifier.fillMaxSize().padding(innerPadding)
+            )
 
             errorMsg != null && posts.isEmpty() -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
@@ -280,6 +282,7 @@ fun BlogDetailScreen(
                         val savedItems by repository.offlineStore.readingLaterFlow.collectAsState()
                         val key = "blog:$slug"
                         val isSaved = savedItems.any { it.key == key }
+                        val iconScale = com.logamee.app.ui.components.rememberBounceScale(isSaved)
                         IconButton(onClick = {
                             scope.launch {
                                 repository.offlineStore.toggleReadingLater(
@@ -296,7 +299,8 @@ fun BlogDetailScreen(
                             Icon(
                                 imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 contentDescription = if (isSaved) "取消稍后阅读" else "加入稍后阅读",
-                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.scale(iconScale)
                             )
                         }
                     },
