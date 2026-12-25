@@ -2,6 +2,13 @@
 
 逻辑帧（[logamee.com](https://www.logamee.com/)）轻量 Android 客户端，采用 **Kotlin + Jetpack Compose + Material 3** 实现。
 
+## 📱 扫码下载最新版 APK
+
+![扫码下载最新版 APK](https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=https://github.com/sunshu/LogameeApp/releases/latest/download/LogameeApp-release.apk)
+
+- **最新版直链**：[LogameeApp-release.apk](https://github.com/sunshu/LogameeApp/releases/latest/download/LogameeApp-release.apk)
+- **历史版本**：[GitHub Releases](https://github.com/sunshu/LogameeApp/releases)
+
 ## 功能概览
 
 - **账号登录与本地会话**：对接 `POST /api/v1/auth/login`，使用 DataStore 持久化 JWT Token，支持免登录先逛逛。
