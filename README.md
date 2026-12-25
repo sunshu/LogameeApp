@@ -29,3 +29,11 @@
 ```
 
 产物路径：`app/build/outputs/apk/debug/app-debug.apk`
+
+## CI/CD 自动打包（GitHub Actions）
+
+仓库已配置 [.github/workflows/android-build.yml](.github/workflows/android-build.yml)：
+
+- **每次推送 `main`、提 PR 或手动触发（Actions → Run workflow）**：自动构建并上传 `LogameeApp-debug-<run_number>.apk`（在对应 Actions Run 页面底部 **Artifacts** 处直接下载安装）。
+- **推送版本标签（如 `git tag v0.1.0 && git push origin v0.1.0`）**：自动创建 GitHub Release 并附带 APK 下载包。
+
