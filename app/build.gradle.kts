@@ -22,6 +22,10 @@ android {
         }
     }
 
+    base {
+        archivesName.set("LogameeApp-v${defaultConfig.versionName}")
+    }
+
     signingConfigs {
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_PATH")

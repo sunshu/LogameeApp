@@ -77,8 +77,9 @@ jobs:
         run: |
           ./gradlew assembleRelease --no-daemon
           mkdir -p dist
+          APK_SRC=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
           APK_NAME="LogameeApp-${{ steps.meta.outputs.file_tag }}-release.apk"
-          cp app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
+          cp "$APK_SRC" "dist/${APK_NAME}"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Build Debug APK (fallback when signing secrets unavailable)
@@ -87,8 +88,9 @@ jobs:
         run: |
           ./gradlew assembleDebug --no-daemon
           mkdir -p dist
+          APK_SRC=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
           APK_NAME="LogameeApp-${{ steps.meta.outputs.file_tag }}-debug.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/${APK_NAME}"
+          cp "$APK_SRC" "dist/${APK_NAME}"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Clean up decoded keystore
