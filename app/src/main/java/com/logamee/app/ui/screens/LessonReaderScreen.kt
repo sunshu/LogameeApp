@@ -1,7 +1,12 @@
 package com.logamee.app.ui.screens
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -12,7 +17,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,12 +43,81 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.logamee.app.data.remote.NetworkModule
 import org.json.JSONObject
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private const val MOBILE_ENHANCE_JS = """
+(function() {
+  var STYLE_ID = 'logamee-android-mobile-fix';
+  if (!document.getElementById(STYLE_ID)) {
+    var style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = [
+      'table {',
+      '  display: block !important;',
+      '  width: 100% !important;',
+      '  max-width: 100% !important;',
+      '  overflow-x: auto !important;',
+      '  -webkit-overflow-scrolling: touch !important;',
+      '  table-layout: auto !important;',
+      '  border-collapse: collapse !important;',
+      '  font-size: 14px !important;',
+      '}',
+      'table th, table td {',
+      '  min-width: 120px !important;',
+      '  max-width: 280px !important;',
+      '  white-space: normal !important;',
+      '  word-break: break-word !important;',
+      '  overflow-wrap: break-word !important;',
+      '  vertical-align: top !important;',
+      '  padding: 10px 12px !important;',
+      '  line-height: 1.65 !important;',
+      '}',
+      'table th:first-child, table td:first-child {',
+      '  min-width: 88px !important;',
+      '}',
+      'table th {',
+      '  white-space: nowrap !important;',
+      '}'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(style);
+  }
+  function patchIframes() {
+    var iframes = document.querySelectorAll('iframe');
+    for (var i = 0; i < iframes.length; i++) {
+      var f = iframes[i];
+      if (!f.hasAttribute('allowfullscreen')) {
+        f.setAttribute('allowfullscreen', 'true');
+        f.setAttribute('webkitallowfullscreen', 'true');
+      }
+      var allow = f.getAttribute('allow') || '';
+      if (allow.indexOf('fullscreen') === -1) {
+        f.setAttribute('allow', (allow ? allow + '; ' : '') + 'fullscreen; autoplay; encrypted-media');
+      }
+    }
+  }
+  patchIframes();
+  if (!window.__logameeAndroidObserver && document.body) {
+    window.__logameeAndroidObserver = new MutationObserver(function() {
+      patchIframes();
+    });
+    window.__logameeAndroidObserver.observe(document.body, { childList: true, subtree: true });
+  }
+})();
+"""
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -57,19 +130,70 @@ fun LessonReaderScreen(
     currentUserJson: String?,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+
     var loadProgress by remember { mutableIntStateOf(0) }
     var pageTitle by remember(title) { mutableStateOf(title) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var customVideoView by remember { mutableStateOf<View?>(null) }
+
+    var fullscreenContainer by remember { mutableStateOf<FrameLayout?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
-    BackHandler(enabled = customVideoView != null || webViewRef?.canGoBack() == true) {
+    fun exitFullscreen() {
+        val decor = activity?.window?.decorView as? ViewGroup
+        fullscreenContainer?.let { container ->
+            decor?.removeView(container)
+        }
+        fullscreenContainer = null
+        customViewCallback?.onCustomViewHidden()
+        customViewCallback = null
+        activity?.let { act ->
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            WindowCompat.getInsetsController(act.window, act.window.decorView)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    fun enterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback?) {
+        if (fullscreenContainer != null) {
+            callback?.onCustomViewHidden()
+            return
+        }
+        val act = activity ?: return
+        val decor = act.window.decorView as? ViewGroup ?: return
+        (view.parent as? ViewGroup)?.removeView(view)
+
+        val container = FrameLayout(act).apply {
+            setBackgroundColor(AndroidColor.BLACK)
+            addView(
+                view,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+        decor.addView(
+            container,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        fullscreenContainer = container
+        customViewCallback = callback
+
+        act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        WindowCompat.getInsetsController(act.window, act.window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    BackHandler(enabled = fullscreenContainer != null || webViewRef?.canGoBack() == true) {
         when {
-            customVideoView != null -> {
-                customViewCallback?.onCustomViewHidden()
-                customVideoView = null
-                customViewCallback = null
-            }
+            fullscreenContainer != null -> exitFullscreen()
             webViewRef?.canGoBack() == true -> webViewRef?.goBack()
             else -> onBack()
         }
@@ -77,6 +201,7 @@ fun LessonReaderScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            exitFullscreen()
             webViewRef?.apply {
                 stopLoading()
                 destroy()
@@ -84,9 +209,6 @@ fun LessonReaderScreen(
         }
     }
 
-    // Inject the exact localStorage keys the Logamee web SPA reads:
-    // - auth_tokens: JSON {"access_token", "refresh_token", "token_type": "bearer"}
-    // - current_user: JSON user object
     val bootstrapHtml = remember(targetUrl, accessToken, refreshToken, currentUserJson) {
         val tokensObj = JSONObject().apply {
             put("access_token", accessToken.orEmpty())
@@ -170,8 +292,8 @@ fun LessonReaderScreen(
 
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        WebView(context).apply {
+                    factory = { ctx ->
+                        WebView(ctx).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -205,14 +327,13 @@ fun LessonReaderScreen(
                                 }
 
                                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                                    customVideoView = view
-                                    customViewCallback = callback
+                                    if (view != null) {
+                                        enterFullscreen(view, callback)
+                                    }
                                 }
 
                                 override fun onHideCustomView() {
-                                    customVideoView = null
-                                    customViewCallback?.onCustomViewHidden()
-                                    customViewCallback = null
+                                    exitFullscreen()
                                 }
                             }
 
@@ -228,6 +349,13 @@ fun LessonReaderScreen(
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                     super.onPageStarted(view, url, favicon)
                                     loadProgress = 10
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
+                                        view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
+                                    }
                                 }
                             }
 
@@ -247,27 +375,6 @@ fun LessonReaderScreen(
                     }
                 )
             }
-        }
-
-        // Fullscreen HTML5 video container overlay
-        customVideoView?.let { videoView ->
-            AndroidView(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black),
-                factory = { ctx ->
-                    FrameLayout(ctx).apply {
-                        (videoView.parent as? ViewGroup)?.removeView(videoView)
-                        addView(
-                            videoView,
-                            FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                        )
-                    }
-                }
-            )
         }
     }
 }

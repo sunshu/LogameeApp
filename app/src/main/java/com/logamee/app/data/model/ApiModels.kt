@@ -167,6 +167,12 @@ data class CourseListResponse(
     @SerialName("total_pages") val totalPages: Int = 1
 )
 
+fun jsonToBool(el: JsonElement?): Boolean {
+    val prim = el as? JsonPrimitive ?: return false
+    val raw = prim.contentOrNull?.trim()?.lowercase() ?: return false
+    return raw == "true" || raw == "1"
+}
+
 @Serializable
 data class EnrolledCourseDto(
     val id: Int = 0,
@@ -177,11 +183,14 @@ data class EnrolledCourseDto(
     val lastStudyTime: String? = null,
     val completedCount: Int? = 0,
     val totalLessons: Int? = 0,
-    val isCompleted: Boolean? = false,
+    val isCompleted: JsonElement? = null,
     val course: CourseDto? = null
 ) {
     val resolvedAnchorHeading: String?
         get() = extractAnchorHeading(lastStudyAnchor)
+
+    val resolvedIsCompleted: Boolean
+        get() = jsonToBool(isCompleted)
 }
 
 @Serializable
@@ -194,10 +203,13 @@ data class EnrollmentDetailDto(
     @SerialName("last_study_time") val lastStudyTime: String? = null,
     @SerialName("completed_count") val completedCount: Int? = 0,
     @SerialName("total_lessons") val totalLessons: Int? = 0,
-    @SerialName("is_completed") val isCompleted: Boolean? = false
+    @SerialName("is_completed") val isCompleted: JsonElement? = null
 ) {
     val resolvedAnchorHeading: String?
         get() = extractAnchorHeading(lastStudyAnchor)
+
+    val resolvedIsCompleted: Boolean
+        get() = jsonToBool(isCompleted)
 }
 
 @Serializable
