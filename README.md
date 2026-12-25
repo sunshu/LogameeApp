@@ -2,8 +2,8 @@
   <img src="app/src/main/res/drawable-nodpi/ic_logamee_logo.png" alt="逻辑帧 Logo" width="88" />
   <h1>逻辑帧 · LogameeApp</h1>
   <p>
-    <strong><a href="https://www.logamee.com/">逻辑帧 Logic Frame</a></strong> 轻量级 Android 原生客户端<br />
-    基于 <b>Kotlin + Jetpack Compose + Material 3</b> 构建，专为移动端沉浸式阅读多模态 AI 数字教材而生
+    <strong><a href="https://www.logamee.com/">逻辑帧 Logic Frame</a></strong> 非官方 Android 原生复刻客户端<br />
+    基于 <b>Kotlin + Jetpack Compose + Material 3</b> 构建，专为移动端沉浸式阅读多模态 AI 数字教材而做
   </p>
 
   <p>
@@ -18,6 +18,10 @@
     <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
   </p>
 </div>
+
+> **声明**：本项目为面向 **逻辑帧（Logic Frame）** 的**非官方第三方复刻客户端**，仅用于个人学习与提升移动端阅读体验，与官方无隶属关系。所有教材、问答、博客及商标版权均归属逻辑帧官方所有。
+>
+> **逻辑帧官方网站**：https://www.logamee.com/
 
 ---
 
