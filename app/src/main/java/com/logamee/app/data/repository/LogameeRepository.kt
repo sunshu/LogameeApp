@@ -13,6 +13,8 @@ import com.logamee.app.data.model.QaCommentDto
 import com.logamee.app.data.model.QaQuestionDto
 import com.logamee.app.data.model.UserProfileDto
 import com.logamee.app.data.remote.LogameeApi
+import com.logamee.app.data.remote.NetworkModule
+import kotlinx.serialization.encodeToString
 
 data class CourseDirectoryBundle(
     val course: CourseDto,
@@ -33,23 +35,41 @@ class LogameeRepository(
     val refreshToken: String?
         get() = tokenStore.cachedRefreshToken
 
+    val currentUserJson: String?
+        get() = tokenStore.cachedCurrentUserJson
+
     suspend fun init() {
         tokenStore.loadInitialTokens()
+        if (!accessToken.isNullOrBlank() && currentUserJson.isNullOrBlank()) {
+            runCatching { getMyProfile() }
+        }
     }
 
     suspend fun login(account: String, password: String): UserProfileDto {
         val resp = api.login(LoginRequest(account = account.trim(), password = password))
         tokenStore.saveTokens(resp.accessToken, resp.refreshToken)
-        return runCatching { api.getMe() }.getOrElse { UserProfileDto(username = account.trim()) }
+        return runCatching {
+            val user = api.getMe()
+            tokenStore.saveCurrentUserJson(NetworkModule.json.encodeToString(user))
+            user
+        }.getOrElse { UserProfileDto(username = account.trim()) }
     }
 
     suspend fun logout() {
         tokenStore.clear()
     }
 
-    suspend fun getMe(): UserProfileDto = api.getMe()
+    suspend fun getMe(): UserProfileDto {
+        val user = api.getMe()
+        tokenStore.saveCurrentUserJson(NetworkModule.json.encodeToString(user))
+        return user
+    }
 
-    suspend fun getMyProfile(): UserProfileDto = runCatching { api.getMyProfile() }.getOrElse { api.getMe() }
+    suspend fun getMyProfile(): UserProfileDto {
+        val user = runCatching { api.getMyProfile() }.getOrElse { api.getMe() }
+        tokenStore.saveCurrentUserJson(NetworkModule.json.encodeToString(user))
+        return user
+    }
 
     suspend fun getMyCourses(): List<EnrolledCourseDto> = api.getMyCourses()
 

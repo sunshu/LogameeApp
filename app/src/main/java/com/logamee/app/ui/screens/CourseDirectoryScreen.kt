@@ -1,6 +1,7 @@
 package com.logamee.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,45 +113,46 @@ fun CourseDirectoryScreen(
     LaunchedEffect(courseId) { load() }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                title = {
-                    Text(
-                        text = bundle?.course?.name?.ifBlank { "课程目录" } ?: "课程目录",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = bundle?.course?.name?.ifBlank { "课程目录" } ?: "课程目录",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = { load() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
                     )
-                },
-                actions = {
-                    IconButton(onClick = { load() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                    }
-                }
-            )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
         }
     ) { innerPadding ->
         when {
             isLoading -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
                     contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
+                ) { CircularProgressIndicator() }
             }
             errorMsg != null || bundle == null -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -167,15 +170,17 @@ fun CourseDirectoryScreen(
                 val totalLessons = data.completedLessons?.totalLessons
                     ?: data.chapters.sumOf { it.lessons.size }
                 val completedCount = data.completedLessons?.totalCompleted ?: completedSet.size
-                val progressPct = data.completedLessons?.progress
+                val rawProgress = data.completedLessons?.progress
                     ?: data.enrollment?.progress
                     ?: 0.0
+                val progressPct = if (rawProgress.isNaN()) 0.0 else rawProgress.coerceIn(0.0, 100.0)
 
                 val lastLessonId = data.enrollment?.lastLessonId
                     ?: data.chapters.firstOrNull()?.lessons?.firstOrNull()?.id
                 val lastLessonTitle = remember(data.chapters, lastLessonId) {
                     data.chapters.flatMap { it.lessons }.firstOrNull { it.id == lastLessonId }?.title
                 }
+                val coverUrl = data.course.resolvedCoverImage
 
                 LazyColumn(
                     modifier = Modifier
@@ -183,25 +188,24 @@ fun CourseDirectoryScreen(
                         .padding(innerPadding),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    // Course Header Card
                     item {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (!data.course.coverImage.isNullOrBlank()) {
+                                    if (!coverUrl.isNullOrBlank()) {
                                         AsyncImage(
-                                            model = data.course.coverImage,
+                                            model = coverUrl,
                                             contentDescription = data.course.name,
-                                            contentScale = ContentScale.Crop,
+                                            contentScale = ContentScale.FillBounds,
                                             modifier = Modifier
-                                                .size(width = 96.dp, height = 68.dp)
+                                                .size(width = 112.dp, height = 70.dp)
                                                 .clip(RoundedCornerShape(10.dp))
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
@@ -232,7 +236,7 @@ fun CourseDirectoryScreen(
                                 ) {
                                     Text(
                                         text = "共 ${data.chapters.size} 章 · $totalLessons 节" +
-                                            (data.course.displayVersion?.let { " · v$it" } ?: ""),
+                                            (data.course.resolvedVersion?.let { " · $it" } ?: ""),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -248,18 +252,19 @@ fun CourseDirectoryScreen(
                                 if (data.enrollment != null) {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     LinearProgressIndicator(
-                                        progress = { (progressPct / 100.0).toFloat().coerceIn(0f, 1f) },
+                                        progress = { (progressPct / 100.0).toFloat() },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(6.dp)
-                                            .clip(RoundedCornerShape(3.dp))
+                                            .clip(RoundedCornerShape(3.dp)),
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                                     )
                                 }
 
                                 if (lastLessonId != null) {
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -269,7 +274,7 @@ fun CourseDirectoryScreen(
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = if (data.enrollment?.lastLessonId != null) "上次读到" else "推荐开始",
+                                                    text = if (data.enrollment?.lastLessonId != null) "上次读到" else "开始学习",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -279,9 +284,10 @@ fun CourseDirectoryScreen(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                if (!data.enrollment?.lastStudyAnchor.isNullOrBlank()) {
+                                                val anchorHeading = data.enrollment?.resolvedAnchorHeading
+                                                if (!anchorHeading.isNullOrBlank()) {
                                                     Text(
-                                                        text = data.enrollment?.lastStudyAnchor.orEmpty(),
+                                                        text = anchorHeading,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
@@ -308,9 +314,11 @@ fun CourseDirectoryScreen(
                         }
                     }
 
-                    // Tabs: 目录 / 课程答疑
                     item {
-                        TabRow(selectedTabIndex = activeTab) {
+                        TabRow(
+                            selectedTabIndex = activeTab,
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
                             Tab(
                                 selected = activeTab == 0,
                                 onClick = { activeTab = 0 },
@@ -343,9 +351,7 @@ fun CourseDirectoryScreen(
                         if (data.qaQuestions.isEmpty()) {
                             item {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(32.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text("本课程暂无答疑记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -376,8 +382,9 @@ private fun ChapterAccordionItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column {
             Row(
@@ -423,7 +430,7 @@ private fun ChapterAccordionItem(
 
             AnimatedVisibility(visible = isExpanded) {
                 Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     chapter.lessons.forEachIndexed { idx, lesson ->
                         val isDone = completedSet.contains(lesson.id)
                         Row(
@@ -437,7 +444,7 @@ private fun ChapterAccordionItem(
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,
                                     contentDescription = "已完成",
-                                    tint = Color(0xFF1F8B58),
+                                    tint = Color(0xFF1C7C72),
                                     modifier = Modifier.size(18.dp)
                                 )
                             } else {
@@ -457,10 +464,10 @@ private fun ChapterAccordionItem(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val metaParts = buildList {
-                                    lesson.duration?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                    lesson.resolvedDuration?.let { add(it) }
                                     if (lesson.contentTypes.contains("video")) add("含视频")
                                     if (lesson.contentTypes.contains("exercise") || lesson.contentTypes.contains("quiz")) add("含习题")
-                                    if (lesson.isTrialAvailable) add("试读")
+                                    if (lesson.isTrialAvailable == true) add("试读")
                                 }
                                 if (metaParts.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -475,7 +482,7 @@ private fun ChapterAccordionItem(
                         if (idx < chapter.lessons.lastIndex) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 44.dp),
-                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
                             )
                         }
                     }
@@ -495,8 +502,9 @@ private fun CourseQaItemCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
@@ -515,7 +523,7 @@ private fun CourseQaItemCard(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "${qa.author?.displayName ?: "学员"} · ${qa.viewsCount} 浏览 · ${qa.repliesCount} 回复 · ${qa.likesCount} 赞",
+                text = "${qa.author?.displayName ?: "学员"} · ${qa.viewsCount ?: 0} 浏览 · ${qa.repliesCount ?: 0} 回复 · ${qa.likesCount ?: 0} 赞",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

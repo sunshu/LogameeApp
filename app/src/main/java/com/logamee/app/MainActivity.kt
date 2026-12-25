@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -14,9 +16,12 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -75,6 +81,7 @@ private enum class MainTab(
 private fun LogameeRootApp(repository: LogameeRepository) {
     var isInitialized by remember { mutableStateOf(false) }
     var startDestination by remember { mutableStateOf("login") }
+    var pendingLessonTitle by remember { mutableStateOf("教材阅读") }
 
     LaunchedEffect(Unit) {
         repository.init()
@@ -98,31 +105,39 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = MainTab.entries.any { it.route == currentRoute }
 
-    fun openReader(url: String, title: String) {
-        val encodedUrl = Uri.encode(url)
-        val encodedTitle = Uri.encode(title)
-        navController.navigate("reader?url=$encodedUrl&title=$encodedTitle")
-    }
-
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    MainTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = {
-                                if (currentRoute != tab.route) {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(MainTab.COURSES.route) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        MainTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentRoute == tab.route,
+                                onClick = {
+                                    if (currentRoute != tab.route) {
+                                        navController.navigate(tab.route) {
+                                            popUpTo(MainTab.COURSES.route) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
-                        )
+                                },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -131,7 +146,7 @@ private fun LogameeRootApp(repository: LogameeRepository) {
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             composable("login") {
                 LoginScreen(
@@ -156,8 +171,8 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                         navController.navigate("course_dir/$courseId")
                     },
                     onContinueLesson = { courseId, lessonId, title ->
-                        val url = "${NetworkModule.WEB_BASE_URL}/course-learning/$courseId/$lessonId?via=catalog"
-                        openReader(url, title)
+                        pendingLessonTitle = title
+                        navController.navigate("lesson/$courseId/$lessonId")
                     },
                     onRequireLogin = {
                         navController.navigate("login")
@@ -187,7 +202,7 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                 ProfileScreen(
                     repository = repository,
                     onOpenNotifications = {
-                        openReader("${NetworkModule.WEB_BASE_URL}/notifications", "消息通知中心")
+                        navController.navigate("notifications")
                     },
                     onRequireLogin = {
                         navController.navigate("login")
@@ -210,12 +225,42 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                     repository = repository,
                     onBack = { navController.popBackStack() },
                     onOpenLesson = { cid, lid, title ->
-                        val url = "${NetworkModule.WEB_BASE_URL}/course-learning/$cid/$lid?via=catalog"
-                        openReader(url, title)
+                        pendingLessonTitle = title
+                        navController.navigate("lesson/$cid/$lid")
                     },
                     onOpenQaDetail = { qid ->
                         navController.navigate("qa_detail/$qid")
                     }
+                )
+            }
+
+            composable(
+                route = "lesson/{courseId}/{lessonId}",
+                arguments = listOf(
+                    navArgument("courseId") { type = NavType.IntType },
+                    navArgument("lessonId") { type = NavType.IntType }
+                )
+            ) { entry ->
+                val courseId = entry.arguments?.getInt("courseId") ?: 0
+                val lessonId = entry.arguments?.getInt("lessonId") ?: 0
+                LessonReaderScreen(
+                    title = pendingLessonTitle,
+                    targetUrl = "${NetworkModule.WEB_BASE_URL}/course-learning/$courseId/$lessonId?via=catalog",
+                    accessToken = repository.accessToken,
+                    refreshToken = repository.refreshToken,
+                    currentUserJson = repository.currentUserJson,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("notifications") {
+                LessonReaderScreen(
+                    title = "消息通知中心",
+                    targetUrl = "${NetworkModule.WEB_BASE_URL}/notifications",
+                    accessToken = repository.accessToken,
+                    refreshToken = repository.refreshToken,
+                    currentUserJson = repository.currentUserJson,
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -244,24 +289,6 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                     slug = slug,
                     initialTitle = title,
                     repository = repository,
-                    onBack = { navController.popBackStack() }
-                )
-            }
-
-            composable(
-                route = "reader?url={url}&title={title}",
-                arguments = listOf(
-                    navArgument("url") { type = NavType.StringType; defaultValue = "" },
-                    navArgument("title") { type = NavType.StringType; defaultValue = "教材阅读" }
-                )
-            ) { entry ->
-                val url = entry.arguments?.getString("url").orEmpty()
-                val title = entry.arguments?.getString("title").orEmpty()
-                LessonReaderScreen(
-                    title = title,
-                    targetUrl = url,
-                    accessToken = repository.accessToken,
-                    refreshToken = repository.refreshToken,
                     onBack = { navController.popBackStack() }
                 )
             }

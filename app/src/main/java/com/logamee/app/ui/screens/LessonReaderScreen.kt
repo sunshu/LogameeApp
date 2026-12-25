@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -21,12 +22,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +54,7 @@ fun LessonReaderScreen(
     targetUrl: String,
     accessToken: String?,
     refreshToken: String?,
+    currentUserJson: String?,
     onBack: () -> Unit
 ) {
     var loadProgress by remember { mutableIntStateOf(0) }
@@ -79,27 +84,38 @@ fun LessonReaderScreen(
         }
     }
 
-    // Bootstrap HTML on https://www.logamee.com origin so localStorage auth_token is set BEFORE React mounts
-    val bootstrapHtml = remember(targetUrl, accessToken, refreshToken) {
-        val tokenJson = JSONObject.quote(accessToken.orEmpty())
-        val refreshJson = JSONObject.quote(refreshToken.orEmpty())
+    // Inject the exact localStorage keys the Logamee web SPA reads:
+    // - auth_tokens: JSON {"access_token", "refresh_token", "token_type": "bearer"}
+    // - current_user: JSON user object
+    val bootstrapHtml = remember(targetUrl, accessToken, refreshToken, currentUserJson) {
+        val tokensObj = JSONObject().apply {
+            put("access_token", accessToken.orEmpty())
+            put("refresh_token", refreshToken.orEmpty())
+            put("token_type", "bearer")
+        }.toString()
+        val tokensJsonQuoted = JSONObject.quote(tokensObj)
+        val rawTokenQuoted = JSONObject.quote(accessToken.orEmpty())
+        val userJsonQuoted = JSONObject.quote(currentUserJson.orEmpty())
         val targetJson = JSONObject.quote(targetUrl)
         """
         <!DOCTYPE html>
         <html>
-        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-        <body style="margin:0;background:#ffffff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;color:#666;">
-          <div>正在加载内容…</div>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+        </head>
+        <body style="margin:0;background:#F5F7FB;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;color:#64748B;">
+          <div>正在同步登录状态并加载内容…</div>
           <script>
             try {
-              var tok = $tokenJson;
-              var ref = $refreshJson;
-              if (tok) {
-                localStorage.setItem('auth_token', tok);
-                localStorage.setItem('access_token', tok);
+              var rawTok = $rawTokenQuoted;
+              if (rawTok) {
+                localStorage.setItem('auth_tokens', $tokensJsonQuoted);
+                localStorage.setItem('token', rawTok);
               }
-              if (ref) {
-                localStorage.setItem('refresh_token', ref);
+              var userStr = $userJsonQuoted;
+              if (userStr) {
+                localStorage.setItem('current_user', userStr);
               }
             } catch (e) {}
             window.location.replace($targetJson);
@@ -112,26 +128,32 @@ fun LessonReaderScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                        }
-                    },
-                    title = {
-                        Text(
-                            text = pageTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = FontWeight.SemiBold
+                Column {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = pageTitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                        },
+                        actions = {
+                            IconButton(onClick = { webViewRef?.reload() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface
                         )
-                    },
-                    actions = {
-                        IconButton(onClick = { webViewRef?.reload() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                        }
-                    }
-                )
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
             }
         ) { innerPadding ->
             Column(
@@ -154,10 +176,12 @@ fun LessonReaderScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
-                                databaseEnabled = true
                                 mediaPlaybackRequiresUserGesture = false
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
@@ -172,7 +196,10 @@ fun LessonReaderScreen(
                                 }
 
                                 override fun onReceivedTitle(view: WebView?, newTitle: String?) {
-                                    if (!newTitle.isNullOrBlank() && !newTitle.startsWith("http")) {
+                                    if (!newTitle.isNullOrBlank() &&
+                                        !newTitle.startsWith("http") &&
+                                        !newTitle.contains("logamee.com")
+                                    ) {
                                         pageTitle = newTitle
                                     }
                                 }
@@ -195,7 +222,6 @@ fun LessonReaderScreen(
                                     request: WebResourceRequest?
                                 ): Boolean {
                                     val url = request?.url?.toString() ?: return false
-                                    // Keep logamee.com navigation inside WebView
                                     return !url.startsWith("http://") && !url.startsWith("https://")
                                 }
 

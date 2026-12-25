@@ -1,5 +1,7 @@
 package com.logamee.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,15 +85,22 @@ fun QaListScreen(
     LaunchedEffect(sortBy) { load(sortBy) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("问答社区", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = { load(sortBy) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                    }
-                }
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("问答社区", fontWeight = FontWeight.Bold) },
+                    actions = {
+                        IconButton(onClick = { load(sortBy) }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
         }
     ) { innerPadding ->
         Column(
@@ -98,18 +109,33 @@ fun QaListScreen(
                 .padding(innerPadding)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 FilterChip(
                     selected = sortBy == "latest",
                     onClick = { sortBy = "latest" },
-                    label = { Text("最新") }
+                    label = { Text("最新") },
+                    colors = chipColors,
+                    border = null,
+                    shape = RoundedCornerShape(20.dp)
                 )
                 FilterChip(
                     selected = sortBy == "hot",
                     onClick = { sortBy = "hot" },
-                    label = { Text("热门") }
+                    label = { Text("热门") },
+                    colors = chipColors,
+                    border = null,
+                    shape = RoundedCornerShape(20.dp)
                 )
             }
 
@@ -134,14 +160,15 @@ fun QaListScreen(
                                 .fillMaxWidth()
                                 .clickable { onOpenDetail(q.id) },
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (q.isTop || q.isPinned) {
+                                    if (q.isTop == true || q.isPinned == true) {
                                         Surface(
                                             color = MaterialTheme.colorScheme.primaryContainer,
                                             shape = RoundedCornerShape(6.dp)
@@ -189,11 +216,22 @@ fun QaListScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = "${q.author?.displayName ?: "学员"} · ${q.viewsCount} 浏览 · ${q.repliesCount} 回复 · ${q.likesCount} 赞",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    q.author?.resolvedAvatar?.let { avatar ->
+                                        AsyncImage(
+                                            model = avatar,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(18.dp).clip(CircleShape)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = "${q.author?.displayName ?: "学员"} · ${q.viewsCount ?: 0} 浏览 · ${q.repliesCount ?: 0} 回复 · ${q.likesCount ?: 0} 赞",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -233,15 +271,22 @@ fun QaDetailScreen(
     LaunchedEffect(questionId) { load() }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                title = { Text("问答详情", fontWeight = FontWeight.SemiBold) }
-            )
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                    title = { Text("问答详情", fontWeight = FontWeight.SemiBold) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
         }
     ) { innerPadding ->
         when {
@@ -272,19 +317,20 @@ fun QaDetailScreen(
                 ) {
                     item {
                         Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(
                                     text = q.title,
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                                 )
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(10.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (!q.author?.avatar.isNullOrBlank()) {
+                                    q.author?.resolvedAvatar?.let { avatar ->
                                         AsyncImage(
-                                            model = q.author?.avatar,
+                                            model = avatar,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.size(24.dp).clip(CircleShape)
@@ -292,13 +338,13 @@ fun QaDetailScreen(
                                         Spacer(Modifier.width(8.dp))
                                     }
                                     Text(
-                                        text = "${q.author?.displayName ?: "学员"} · ${q.viewsCount} 浏览 · ${q.likesCount} 赞",
+                                        text = "${q.author?.displayName ?: "学员"} · ${q.viewsCount ?: 0} 浏览 · ${q.likesCount ?: 0} 赞",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Spacer(Modifier.height(14.dp))
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                                 Spacer(Modifier.height(14.dp))
                                 MarkdownContent(markdown = q.cleanedContent)
                             }
@@ -323,8 +369,9 @@ fun QaDetailScreen(
                     } else {
                         items(comments, key = { it.id }) { comment ->
                             Card(
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Row(
@@ -332,25 +379,50 @@ fun QaDetailScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = comment.author?.displayName ?: "热心同学",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                                        )
-                                        if (comment.isAccepted) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            comment.author?.resolvedAvatar?.let { avatar ->
+                                                AsyncImage(
+                                                    model = avatar,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.size(24.dp).clip(CircleShape)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                            }
+                                            Text(
+                                                text = comment.author?.displayName ?: "热心同学",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                            )
+                                            if (comment.author?.resolvedRoleLabel == "讲师") {
+                                                Spacer(Modifier.width(6.dp))
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    shape = RoundedCornerShape(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "讲师",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (comment.isAccepted == true) {
                                             Surface(
-                                                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+                                                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
                                                 shape = RoundedCornerShape(6.dp)
                                             ) {
                                                 Text(
                                                     text = "已采纳",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.secondary,
+                                                    color = MaterialTheme.colorScheme.tertiary,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
                                     }
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(10.dp))
                                     MarkdownContent(markdown = comment.content)
                                 }
                             }

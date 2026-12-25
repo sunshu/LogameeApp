@@ -1,5 +1,6 @@
 package com.logamee.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,15 +76,22 @@ fun BlogListScreen(
     LaunchedEffect(Unit) { load() }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("逻辑帧博客", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = { load() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                    }
-                }
-            )
+            Column {
+                TopAppBar(
+                    title = { Text("逻辑帧博客", fontWeight = FontWeight.Bold) },
+                    actions = {
+                        IconButton(onClick = { load() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
         }
     ) { innerPadding ->
         when {
@@ -112,19 +121,20 @@ fun BlogListScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpenDetail(post.slug, post.title) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            if (!post.coverImageUrl.isNullOrBlank()) {
+                            post.resolvedCoverImage?.let { cover ->
                                 AsyncImage(
-                                    model = post.coverImageUrl,
+                                    model = cover,
                                     contentDescription = post.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(160.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .height(168.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                 )
                                 Spacer(Modifier.height(10.dp))
                             }
@@ -147,7 +157,7 @@ fun BlogListScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "${post.author?.displayName ?: "逻辑帧"} · ${post.viewCount} 阅读 · ${post.likesCount} 赞",
+                                text = "${post.author?.displayName ?: "逻辑帧"} · ${post.viewCount ?: 0} 阅读 · ${post.likesCount ?: 0} 赞",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -186,22 +196,29 @@ fun BlogDetailScreen(
     LaunchedEffect(slug) { load() }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                title = {
-                    Text(
-                        text = detail?.title ?: initialTitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    },
+                    title = {
+                        Text(
+                            text = detail?.title ?: initialTitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface
                     )
-                }
-            )
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            }
         }
     ) { innerPadding ->
         when {
@@ -243,12 +260,12 @@ fun BlogDetailScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "${post.author?.displayName ?: "逻辑帧"} · ${post.viewCount} 阅读 · ${post.likesCount} 赞",
+                            text = "${post.author?.displayName ?: "逻辑帧"} · ${post.viewCount ?: 0} 阅读 · ${post.likesCount ?: 0} 赞",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(12.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     }
 
                     item {
