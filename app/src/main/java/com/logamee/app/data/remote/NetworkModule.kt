@@ -1,0 +1,62 @@
+package com.logamee.app.data.remote
+
+import com.logamee.app.BuildConfig
+import com.logamee.app.data.local.TokenStore
+import kotlinx.serialization.json.Json
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.TimeUnit
+
+object NetworkModule {
+
+    const val WEB_BASE_URL = "https://www.logamee.com"
+    private const val API_BASE_URL = "$WEB_BASE_URL/api/v1/"
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
+
+    fun createApi(tokenStore: TokenStore): LogameeApi {
+        val authInterceptor = Interceptor { chain ->
+            val original = chain.request()
+            val builder = original.newBuilder()
+                .header("Accept", "*/*")
+                .header("Referer", "$WEB_BASE_URL/")
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
+                )
+            val token = tokenStore.cachedAccessToken
+            if (!token.isNullOrBlank() && original.header("Authorization") == null) {
+                builder.header("Authorization", "Bearer $token")
+            }
+            chain.proceed(builder.build())
+        }
+
+        val clientBuilder = OkHttpClient.Builder()
+            .addInterceptor(authInterceptor)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+
+        if (BuildConfig.DEBUG) {
+            val logging = HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+            }
+            clientBuilder.addInterceptor(logging)
+        }
+
+        return Retrofit.Builder()
+            .baseUrl(API_BASE_URL)
+            .client(clientBuilder.build())
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(LogameeApi::class.java)
+    }
+}
