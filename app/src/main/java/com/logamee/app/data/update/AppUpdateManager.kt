@@ -168,27 +168,39 @@ object AppUpdateManager {
             .header("User-Agent", "LogameeApp-Android/${BuildConfig.VERSION_NAME}")
             .build()
 
-        client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                error("下载失败 (HTTP ${resp.code})")
-            }
-            val body = resp.body ?: error("响应体为空")
-            val total = body.contentLength().takeIf { it > 0L } ?: updateInfo.apkSizeBytes
-            body.byteStream().use { input ->
-                FileOutputStream(outFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    var downloaded = 0L
-                    var read: Int
-                    while (input.read(buffer).also { read = it } != -1) {
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (total > 0L) {
-                            onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+        val call = client.newCall(request)
+        try {
+            call.execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    error("下载失败 (HTTP ${resp.code})")
+                }
+                val body = resp.body ?: error("响应体为空")
+                val total = body.contentLength().takeIf { it > 0L } ?: updateInfo.apkSizeBytes
+                body.byteStream().use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var downloaded = 0L
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            if (!kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.isActive) {
+                                call.cancel()
+                                outFile.delete()
+                                throw kotlinx.coroutines.CancellationException("已取消下载")
+                            }
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (total > 0L) {
+                                onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                            }
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            call.cancel()
+            outFile.delete()
+            throw e
         }
         onProgress(1f)
         outFile
@@ -243,12 +255,26 @@ object AppUpdateManager {
     }
 
     private fun cleanReleaseNotes(raw: String): String {
-        return raw.lines()
-            .filterNot { line ->
-                val t = line.trim()
-                t.startsWith("![") || t.contains("api.qrserver.com") || t.startsWith("直链下载")
+        val cleaned = raw.lines()
+            .map { it.trim() }
+            .filterNot { t ->
+                t.isEmpty() ||
+                    t.startsWith("![") ||
+                    t.contains("api.qrserver.com") ||
+                    t.startsWith("直链下载") ||
+                    t.contains("手机扫码直接下载安装") ||
+                    t.contains("Full Changelog") ||
+                    t.startsWith("https://github.com/")
             }
+            .map { line ->
+                line.replace(Regex("^#+\\s*"), "")
+                    .replace("**", "")
+                    .replace("`", "")
+                    .trim()
+            }
+            .filter { it.isNotEmpty() }
             .joinToString("\n")
             .trim()
+        return cleaned.ifBlank { "包含最新功能优化与问题修复，建议更新体验。" }
     }
 }
