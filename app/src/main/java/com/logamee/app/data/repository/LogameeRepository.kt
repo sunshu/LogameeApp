@@ -39,7 +39,8 @@ class LogameeRepository(
     private val context: Context,
     private val api: LogameeApi,
     private val tokenStore: TokenStore,
-    private val cacheStore: LocalCacheStore
+    private val cacheStore: LocalCacheStore,
+    val offlineStore: com.logamee.app.data.local.OfflineStore
 ) {
     private val json = NetworkModule.json
 
@@ -64,6 +65,7 @@ class LogameeRepository(
 
     suspend fun init() {
         tokenStore.loadInitialTokens()
+        offlineStore.loadIndex()
         if (!accessToken.isNullOrBlank() && currentUserJson.isNullOrBlank()) {
             runCatching { getMyProfile() }
         }
@@ -84,6 +86,7 @@ class LogameeRepository(
     suspend fun logout() {
         tokenStore.clear()
         cacheStore.clearAll()
+        offlineStore.clearAll()
         webAuthSyncedInSession = false
     }
 
@@ -233,5 +236,37 @@ class LogameeRepository(
         val detail = api.getBlogDetail(slug)
         cacheStore.put("blog_detail_$slug", json.encodeToString(detail))
         return detail
+    }
+
+    // --- Offline Download ---
+    private val offlineDownloader by lazy {
+        com.logamee.app.data.offline.OfflineLessonDownloader(api, offlineStore)
+    }
+
+    suspend fun downloadLessonOffline(
+        courseId: Int,
+        courseName: String,
+        chapterTitle: String,
+        lesson: com.logamee.app.data.model.LessonSummaryDto
+    ) {
+        offlineDownloader.downloadLesson(courseId, courseName, chapterTitle, lesson)
+    }
+
+    suspend fun downloadChapterOffline(
+        courseId: Int,
+        courseName: String,
+        chapter: ChapterDto,
+        onProgress: (done: Int, total: Int) -> Unit
+    ): Int {
+        return offlineDownloader.downloadChapter(courseId, courseName, chapter, onProgress)
+    }
+
+    suspend fun getOfflineSizeLabel(): String {
+        val bytes = offlineStore.totalOfflineBytes()
+        return when {
+            bytes < 1024L -> "$bytes B"
+            bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+            else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+        }
     }
 }

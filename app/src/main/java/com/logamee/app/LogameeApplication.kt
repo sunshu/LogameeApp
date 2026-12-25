@@ -20,6 +20,9 @@ class LogameeApplication : Application(), ImageLoaderFactory {
     lateinit var cacheStore: LocalCacheStore
         private set
 
+    lateinit var offlineStore: com.logamee.app.data.local.OfflineStore
+        private set
+
     lateinit var repository: LogameeRepository
         private set
 
@@ -27,8 +30,9 @@ class LogameeApplication : Application(), ImageLoaderFactory {
         super.onCreate()
         tokenStore = TokenStore(applicationContext)
         cacheStore = LocalCacheStore(applicationContext)
+        offlineStore = com.logamee.app.data.local.OfflineStore(applicationContext)
         val api = NetworkModule.createApi(applicationContext, tokenStore)
-        repository = LogameeRepository(applicationContext, api, tokenStore, cacheStore)
+        repository = LogameeRepository(applicationContext, api, tokenStore, cacheStore, offlineStore)
     }
 
     override fun newImageLoader(): ImageLoader {

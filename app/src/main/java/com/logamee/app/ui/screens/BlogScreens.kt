@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Visibility
@@ -39,6 +41,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -272,6 +275,30 @@ fun BlogDetailScreen(
                             overflow = TextOverflow.Ellipsis,
                             fontWeight = FontWeight.SemiBold
                         )
+                    },
+                    actions = {
+                        val savedItems by repository.offlineStore.readingLaterFlow.collectAsState()
+                        val key = "blog:$slug"
+                        val isSaved = savedItems.any { it.key == key }
+                        IconButton(onClick = {
+                            scope.launch {
+                                repository.offlineStore.toggleReadingLater(
+                                    com.logamee.app.data.local.ReadingLaterItem(
+                                        key = key,
+                                        type = "blog",
+                                        title = detail?.title ?: initialTitle,
+                                        subtitle = detail?.subtitle ?: detail?.author?.displayName,
+                                        slug = slug
+                                    )
+                                )
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = if (isSaved) "取消稍后阅读" else "加入稍后阅读",
+                                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface

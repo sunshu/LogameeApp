@@ -174,9 +174,12 @@ private fun renderInlineStyle(text: String): AnnotatedString {
 @Composable
 fun MarkdownContent(
     markdown: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontScale: Float = 1.0f
 ) {
     val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
+    val bodyFontSize = (16f * fontScale).sp
+    val bodyLineHeight = (27f * fontScale).sp
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -201,7 +204,8 @@ fun MarkdownContent(
                     Text(
                         text = renderInlineStyle(block.text),
                         style = MaterialTheme.typography.bodyLarge.copy(
-                            lineHeight = 27.sp
+                            fontSize = bodyFontSize,
+                            lineHeight = bodyLineHeight
                         ),
                         color = MaterialTheme.colorScheme.onSurface
                     )

@@ -84,4 +84,17 @@ interface LogameeApi {
 
     @GET("blog/posts/by-slug/{slug}")
     suspend fun getBlogDetail(@Path("slug") slug: String): BlogPostDetailDto
+
+    @POST("courses/{courseId}/content-crypto-session")
+    suspend fun createContentSession(
+        @Path("courseId") courseId: Int,
+        @Body body: Map<String, String> = emptyMap()
+    ): com.logamee.app.data.model.ContentSessionDto
+
+    @GET("courses/lessons/{lessonId}")
+    suspend fun getLessonContent(
+        @Path("lessonId") lessonId: Int,
+        @retrofit2.http.Header("X-Content-Crypto-Session") sessionToken: String,
+        @Query("cc_sess") ccSess: String
+    ): com.logamee.app.data.model.LessonContentDto
 }

@@ -236,6 +236,9 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                     onOpenNotifications = {
                         navController.navigate("notifications")
                     },
+                    onOpenOfflineShelf = {
+                        navController.navigate("offline_shelf")
+                    },
                     onRequireLogin = {
                         navController.navigate("login")
                     },
@@ -243,6 +246,40 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                         navController.navigate("login") {
                             popUpTo(0) { inclusive = true }
                         }
+                    }
+                )
+            }
+
+            composable("offline_shelf") {
+                com.logamee.app.ui.screens.OfflineShelfScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenOfflineLesson = { lid ->
+                        navController.navigate("offline_reader/$lid")
+                    },
+                    onOpenBlogDetail = { slug, title ->
+                        val encSlug = Uri.encode(slug)
+                        val encTitle = Uri.encode(title)
+                        navController.navigate("blog_detail?slug=$encSlug&title=$encTitle")
+                    },
+                    onOpenQaDetail = { qid ->
+                        navController.navigate("qa_detail/$qid")
+                    }
+                )
+            }
+
+            composable(
+                route = "offline_reader/{lessonId}",
+                arguments = listOf(navArgument("lessonId") { type = NavType.IntType })
+            ) { entry ->
+                val lid = entry.arguments?.getInt("lessonId") ?: 0
+                com.logamee.app.ui.screens.OfflineReaderScreen(
+                    lessonId = lid,
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onOpenOnline = { cid, onlineLid, title ->
+                        pendingLessonTitle = title
+                        navController.navigate("lesson/$cid/$onlineLid")
                     }
                 )
             }
@@ -259,6 +296,9 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                     onOpenLesson = { cid, lid, title ->
                         pendingLessonTitle = title
                         navController.navigate("lesson/$cid/$lid")
+                    },
+                    onOpenOfflineLesson = { lid ->
+                        navController.navigate("offline_reader/$lid")
                     },
                     onOpenQaDetail = { qid ->
                         navController.navigate("qa_detail/$qid")

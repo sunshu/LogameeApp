@@ -69,22 +69,11 @@ private const val MOBILE_ENHANCE_JS = """
     var style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = [
-      /* 1. Narrow side margins for wider mobile reading area */
+      /* 1. Narrow side margins for wider mobile reading area without constraining layout containers */
       '@media (max-width: 900px) {',
-      '  .typora-content, .markdown-body, .jinxiu-markdown, article, main > div {',
+      '  .typora-content, .markdown-body, .jinxiu-markdown {',
       '    padding-left: 12px !important;',
       '    padding-right: 12px !important;',
-      '    max-width: 100% !important;',
-      '  }',
-      '  /* Compact left outline drawer width & items */',
-      '  aside, [class*="sidebar"], [class*="drawer"], [class*="outline"] {',
-      '    max-width: 248px !important;',
-      '  }',
-      '  aside a, aside button, [class*="outline"] a, [class*="outline"] button {',
-      '    font-size: 13px !important;',
-      '    line-height: 1.45 !important;',
-      '    padding-top: 5px !important;',
-      '    padding-bottom: 5px !important;',
       '  }',
       '}',
       /* 2. Compact, crisp horizontally scrollable tables */
@@ -159,14 +148,14 @@ private const val MOBILE_ENHANCE_JS = """
   }
   function patchReadingPill() {
     if (window.innerWidth > 768) return;
-    var els = document.querySelectorAll('header div, header span, header button, [class*="fixed"], [class*="sticky"], [class*="rounded-full"]');
+    var els = document.querySelectorAll('div, span, button');
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
-      if (!el || el.dataset.lfPillHidden) continue;
-      var txt = (el.textContent || '').trim();
+      if (!el || el.dataset.lfPillHidden || el.children.length > 3) continue;
+      var txt = (el.textContent || '').replace(/\s+/g, '');
       if (txt === '阅读中' || txt === 'Reading' || txt === '阅读计时中') {
         var rect = el.getBoundingClientRect();
-        if (rect.top >= 0 && rect.top < 96 && rect.height > 0 && rect.height < 64 && rect.width < 180) {
+        if (rect.top >= 0 && rect.top < 110 && rect.height > 12 && rect.height < 64 && rect.width > 20 && rect.width < 170) {
           el.dataset.lfPillHidden = '1';
           el.style.setProperty('display', 'none', 'important');
         }

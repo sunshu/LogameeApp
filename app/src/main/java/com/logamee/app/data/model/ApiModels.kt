@@ -346,3 +346,46 @@ data class BlogPostDetailDto(
     @SerialName("published_at") val publishedAt: String? = null,
     @SerialName("body_markdown") val bodyMarkdown: String = ""
 )
+
+@Serializable
+data class ContentSessionDto(
+    @SerialName("session_token") val sessionTokenSnake: String? = null,
+    val sessionToken: String? = null,
+    @SerialName("content_key") val contentKeySnake: String? = null,
+    val contentKey: String? = null
+) {
+    val resolvedSessionToken: String? get() = sessionToken ?: sessionTokenSnake
+    val resolvedContentKey: String? get() = contentKey ?: contentKeySnake
+}
+
+@Serializable
+data class CipherBlockDto(
+    val iv: String? = null,
+    val ct: String? = null
+)
+
+@Serializable
+data class LessonContentItemDto(
+    val id: Int = 0,
+    val type: String? = null,
+    val content: String? = null,
+    @SerialName("content_cipher") val contentCipherSnake: CipherBlockDto? = null,
+    val contentCipher: CipherBlockDto? = null
+) {
+    val resolvedCipher: CipherBlockDto? get() = contentCipher ?: contentCipherSnake
+}
+
+@Serializable
+data class LessonContentDto(
+    val id: Int = 0,
+    val title: String = "",
+    val content: String? = null,
+    @SerialName("content_cipher") val contentCipherSnake: CipherBlockDto? = null,
+    val contentCipher: CipherBlockDto? = null,
+    @SerialName("content_items") val contentItemsSnake: List<LessonContentItemDto> = emptyList(),
+    val contentItems: List<LessonContentItemDto> = emptyList()
+) {
+    val resolvedCipher: CipherBlockDto? get() = contentCipher ?: contentCipherSnake
+    val resolvedItems: List<LessonContentItemDto>
+        get() = contentItems.ifEmpty { contentItemsSnake }
+}

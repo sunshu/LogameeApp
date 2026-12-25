@@ -24,8 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -40,6 +44,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -48,6 +54,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -79,6 +86,7 @@ fun CourseDirectoryScreen(
     repository: LogameeRepository,
     onBack: () -> Unit,
     onOpenLesson: (courseId: Int, lessonId: Int, title: String) -> Unit,
+    onOpenOfflineLesson: (lessonId: Int) -> Unit,
     onOpenQaDetail: (Int) -> Unit
 ) {
     var bundle by remember { mutableStateOf<CourseDirectoryBundle?>(null) }
@@ -86,6 +94,10 @@ fun CourseDirectoryScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var activeTab by remember { mutableIntStateOf(0) }
     val expandedChapters = remember { mutableStateMapOf<Int, Boolean>() }
+    val downloadingLessons = remember { mutableStateMapOf<Int, Boolean>() }
+    val downloadingChapters = remember { mutableStateMapOf<Int, String>() }
+    val downloadedLessonIds by repository.offlineStore.downloadedLessonIdsFlow.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     fun ensureDefaultExpanded(data: CourseDirectoryBundle) {
@@ -122,6 +134,7 @@ fun CourseDirectoryScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Column {
                 TopAppBar(
@@ -242,7 +255,6 @@ fun CourseDirectoryScreen(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // 3-stat mini strip
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -362,12 +374,60 @@ fun CourseDirectoryScreen(
                     if (activeTab == 0) {
                         itemsIndexed(data.chapters, key = { _, ch -> ch.id }) { index, chapter ->
                             val isExpanded = expandedChapters[chapter.id] == true
+                            val chapterProgress = downloadingChapters[chapter.id]
                             ChapterAccordionItem(
                                 index = index + 1,
                                 chapter = chapter,
                                 isExpanded = isExpanded,
                                 completedSet = completedSet,
+                                downloadedSet = downloadedLessonIds,
+                                downloadingLessons = downloadingLessons,
+                                chapterDownloadProgress = chapterProgress,
                                 onToggle = { expandedChapters[chapter.id] = !isExpanded },
+                                onDownloadChapter = {
+                                    if (downloadingChapters.containsKey(chapter.id)) return@ChapterAccordionItem
+                                    downloadingChapters[chapter.id] = "0/${chapter.lessons.size}"
+                                    scope.launch {
+                                        runCatching {
+                                            repository.downloadChapterOffline(
+                                                courseId = courseId,
+                                                courseName = data.course.name,
+                                                chapter = chapter
+                                            ) { done, total ->
+                                                downloadingChapters[chapter.id] = "$done/$total"
+                                            }
+                                        }.onSuccess { count ->
+                                            downloadingChapters.remove(chapter.id)
+                                            snackbarHostState.showSnackbar("已离线缓存「${chapter.title}」共 $count 节")
+                                        }.onFailure { e ->
+                                            downloadingChapters.remove(chapter.id)
+                                            snackbarHostState.showSnackbar("缓存失败：${e.message ?: "请检查网络或权限"}")
+                                        }
+                                    }
+                                },
+                                onDownloadLesson = { lesson ->
+                                    if (downloadingLessons[lesson.id] == true) return@ChapterAccordionItem
+                                    downloadingLessons[lesson.id] = true
+                                    scope.launch {
+                                        runCatching {
+                                            repository.downloadLessonOffline(
+                                                courseId = courseId,
+                                                courseName = data.course.name,
+                                                chapterTitle = chapter.title,
+                                                lesson = lesson
+                                            )
+                                        }.onSuccess {
+                                            downloadingLessons.remove(lesson.id)
+                                            snackbarHostState.showSnackbar("已离线缓存：${lesson.title}")
+                                        }.onFailure { e ->
+                                            downloadingLessons.remove(lesson.id)
+                                            snackbarHostState.showSnackbar("缓存失败：${e.message ?: "请检查网络或权限"}")
+                                        }
+                                    }
+                                },
+                                onOpenOffline = { lesson ->
+                                    onOpenOfflineLesson(lesson.id)
+                                },
                                 onLessonClick = { lesson ->
                                     onOpenLesson(courseId, lesson.id, lesson.title)
                                 }
@@ -417,11 +477,18 @@ private fun ChapterAccordionItem(
     chapter: ChapterDto,
     isExpanded: Boolean,
     completedSet: Set<Int>,
+    downloadedSet: Set<Int>,
+    downloadingLessons: Map<Int, Boolean>,
+    chapterDownloadProgress: String?,
     onToggle: () -> Unit,
+    onDownloadChapter: () -> Unit,
+    onDownloadLesson: (LessonSummaryDto) -> Unit,
+    onOpenOffline: (LessonSummaryDto) -> Unit,
     onLessonClick: (LessonSummaryDto) -> Unit
 ) {
     val doneInChapter = chapter.lessons.count { completedSet.contains(it.id) }
     val allDone = chapter.lessons.isNotEmpty() && doneInChapter == chapter.lessons.size
+    val allDownloaded = chapter.lessons.isNotEmpty() && chapter.lessons.all { downloadedSet.contains(it.id) }
 
     Card(
         modifier = Modifier
@@ -436,7 +503,7 @@ private fun ChapterAccordionItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -464,19 +531,39 @@ private fun ChapterAccordionItem(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (doneInChapter > 0) {
-                            "${chapter.lessons.size} 小节 · 已学 $doneInChapter/${chapter.lessons.size}"
-                        } else {
-                            "${chapter.lessons.size} 小节"
+                        text = when {
+                            chapterDownloadProgress != null -> "正在缓存本章 ($chapterDownloadProgress)…"
+                            doneInChapter > 0 -> "${chapter.lessons.size} 小节 · 已学 $doneInChapter/${chapter.lessons.size}"
+                            else -> "${chapter.lessons.size} 小节"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (allDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = when {
+                            chapterDownloadProgress != null -> MaterialTheme.colorScheme.primary
+                            allDone -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
+                }
+                if (chapterDownloadProgress != null) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.padding(horizontal = 8.dp).size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    IconButton(onClick = onDownloadChapter) {
+                        Icon(
+                            imageVector = if (allDownloaded) Icons.Default.CloudDone else Icons.Default.CloudDownload,
+                            contentDescription = if (allDownloaded) "本章已离线缓存" else "缓存整章",
+                            tint = if (allDownloaded) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (isExpanded) "收起" else "展开",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 6.dp)
                 )
             }
 
@@ -485,11 +572,13 @@ private fun ChapterAccordionItem(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     chapter.lessons.forEachIndexed { idx, lesson ->
                         val isDone = completedSet.contains(lesson.id)
+                        val isDownloaded = downloadedSet.contains(lesson.id)
+                        val isLessonDownloading = downloadingLessons[lesson.id] == true
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onLessonClick(lesson) }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (isDone) {
@@ -536,6 +625,48 @@ private fun ChapterAccordionItem(
                                     if (lesson.isTrialAvailable == true) {
                                         LessonTagBadge("试读", MaterialTheme.colorScheme.tertiary)
                                     }
+                                }
+                            }
+                            if (isLessonDownloading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.padding(horizontal = 10.dp).size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else if (isDownloaded) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onOpenOffline(lesson) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Default.OfflinePin,
+                                            contentDescription = "离线阅读",
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = "离线读",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
+                                }
+                            } else {
+                                IconButton(onClick = { onDownloadLesson(lesson) }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = "缓存本节",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
                             }
                         }
