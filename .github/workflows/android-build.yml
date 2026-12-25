@@ -23,6 +23,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Resolve app version
+        id: meta
+        run: |
+          APP_VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VER="${GITHUB_REF_NAME}"
+            FILE_TAG="${TAG_VER}"
+          else
+            FILE_TAG="v${APP_VERSION}-build${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "file_tag=${FILE_TAG}" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -54,6 +67,7 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/logamee-release.jks"
 
       - name: Build signed Release APK
+        id: build_release
         if: steps.signing.outputs.enabled == 'true'
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/logamee-release.jks
@@ -63,14 +77,19 @@ jobs:
         run: |
           ./gradlew assembleRelease --no-daemon
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/LogameeApp-release.apk"
+          APK_NAME="LogameeApp-${{ steps.meta.outputs.file_tag }}-release.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/${APK_NAME}"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Build Debug APK (fallback when signing secrets unavailable)
+        id: build_debug
         if: steps.signing.outputs.enabled != 'true'
         run: |
           ./gradlew assembleDebug --no-daemon
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/LogameeApp-debug.apk"
+          APK_NAME="LogameeApp-${{ steps.meta.outputs.file_tag }}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${APK_NAME}"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Clean up decoded keystore
         if: always() && steps.signing.outputs.enabled == 'true'
@@ -79,7 +98,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LogameeApp-apk-${{ github.run_number }}
+          name: LogameeApp-${{ steps.meta.outputs.file_tag }}
           path: dist/*.apk
           retention-days: 30
 
@@ -87,11 +106,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/LogameeApp-release.apk
+          files: dist/${{ steps.build_release.outputs.apk_name }}
           generate_release_notes: true
           body: |
-            📱 **手机扫码直接下载安装 APK**：
+            📱 **手机扫码直接下载安装 `${{ steps.build_release.outputs.apk_name }}`**：
 
-            ![扫码下载 APK](https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/LogameeApp-release.apk)
+            ![扫码下载 APK](https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.build_release.outputs.apk_name }})
 
-            直链下载：https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/LogameeApp-release.apk
+            直链下载：https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.build_release.outputs.apk_name }}

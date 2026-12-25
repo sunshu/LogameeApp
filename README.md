@@ -4,9 +4,9 @@
 
 ## 📱 扫码下载最新版 APK
 
-![扫码下载最新版 APK](https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=https://github.com/sunshu/LogameeApp/releases/latest/download/LogameeApp-release.apk)
+![扫码打开最新版 Release](https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=https://github.com/sunshu/LogameeApp/releases/latest)
 
-- **最新版直链**：[LogameeApp-release.apk](https://github.com/sunshu/LogameeApp/releases/latest/download/LogameeApp-release.apk)
+- **最新版下载页（含版本号 APK）**：[Latest Release](https://github.com/sunshu/LogameeApp/releases/latest)
 - **历史版本**：[GitHub Releases](https://github.com/sunshu/LogameeApp/releases)
 
 ## 功能概览
