@@ -55,6 +55,13 @@ class LogameeRepository(
     val currentUserJson: String?
         get() = tokenStore.cachedCurrentUserJson
 
+    val ignoredUpdateTag: String?
+        get() = tokenStore.cachedIgnoredUpdateTag
+
+    suspend fun ignoreUpdateVersion(tag: String) {
+        tokenStore.saveIgnoredUpdateTag(tag)
+    }
+
     suspend fun init() {
         tokenStore.loadInitialTokens()
         if (!accessToken.isNullOrBlank() && currentUserJson.isNullOrBlank()) {

@@ -16,6 +16,7 @@ class TokenStore(private val context: Context) {
         val ACCESS_TOKEN = stringPreferencesKey("access_token")
         val REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         val CURRENT_USER_JSON = stringPreferencesKey("current_user_json")
+        val IGNORED_UPDATE_TAG = stringPreferencesKey("ignored_update_tag")
     }
 
     @Volatile
@@ -30,11 +31,23 @@ class TokenStore(private val context: Context) {
     var cachedCurrentUserJson: String? = null
         private set
 
+    @Volatile
+    var cachedIgnoredUpdateTag: String? = null
+        private set
+
     suspend fun loadInitialTokens() {
         val prefs = context.authDataStore.data.first()
         cachedAccessToken = prefs[Keys.ACCESS_TOKEN]
         cachedRefreshToken = prefs[Keys.REFRESH_TOKEN]
         cachedCurrentUserJson = prefs[Keys.CURRENT_USER_JSON]
+        cachedIgnoredUpdateTag = prefs[Keys.IGNORED_UPDATE_TAG]
+    }
+
+    suspend fun saveIgnoredUpdateTag(tag: String) {
+        cachedIgnoredUpdateTag = tag
+        context.authDataStore.edit { prefs ->
+            prefs[Keys.IGNORED_UPDATE_TAG] = tag
+        }
     }
 
     suspend fun saveTokens(accessToken: String, refreshToken: String?) {

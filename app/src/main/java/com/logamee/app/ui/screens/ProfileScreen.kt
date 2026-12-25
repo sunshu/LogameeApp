@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +58,9 @@ import coil.compose.AsyncImage
 import com.logamee.app.BuildConfig
 import com.logamee.app.data.model.UserProfileDto
 import com.logamee.app.data.repository.LogameeRepository
+import com.logamee.app.data.update.AppUpdateInfo
+import com.logamee.app.data.update.AppUpdateManager
+import com.logamee.app.ui.components.UpdateDialog
 import com.logamee.app.ui.theme.LogicBlue
 import com.logamee.app.ui.theme.LogicBlueDeep
 import kotlinx.coroutines.launch
@@ -73,8 +77,17 @@ fun ProfileScreen(
     var profile by remember { mutableStateOf<UserProfileDto?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var cacheSizeLabel by remember { mutableStateOf("计算中…") }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var pendingUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    pendingUpdate?.let { info ->
+        UpdateDialog(
+            updateInfo = info,
+            onDismiss = { pendingUpdate = null }
+        )
+    }
 
     LaunchedEffect(isLoggedIn) {
         cacheSizeLabel = repository.getCacheSizeLabel()
@@ -348,6 +361,75 @@ fun ProfileScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 64.dp),
+                        color = MaterialTheme.colorScheme.outline
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isCheckingUpdate) {
+                                isCheckingUpdate = true
+                                scope.launch {
+                                    runCatching { AppUpdateManager.checkLatestRelease() }
+                                        .onSuccess { info ->
+                                            isCheckingUpdate = false
+                                            if (info.hasUpdate) {
+                                                pendingUpdate = info
+                                            } else {
+                                                snackbarHostState.showSnackbar("当前已是最新版本 (v${BuildConfig.VERSION_NAME})")
+                                            }
+                                        }
+                                        .onFailure { e ->
+                                            isCheckingUpdate = false
+                                            snackbarHostState.showSnackbar("检查更新失败：${e.message ?: "请检查网络"}")
+                                        }
+                                }
+                            }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "检查版本更新",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                            )
+                            Text(
+                                text = if (isCheckingUpdate) "正在从 GitHub 拉取最新版本…" else "当前 v${BuildConfig.VERSION_NAME} · 从 GitHub 拉取版本",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

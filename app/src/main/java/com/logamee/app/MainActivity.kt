@@ -29,7 +29,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,6 +44,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.logamee.app.data.remote.NetworkModule
 import com.logamee.app.data.repository.LogameeRepository
+import com.logamee.app.data.update.AppUpdateInfo
+import com.logamee.app.data.update.AppUpdateManager
+import com.logamee.app.ui.components.UpdateDialog
 import com.logamee.app.ui.screens.BlogDetailScreen
 import com.logamee.app.ui.screens.BlogListScreen
 import com.logamee.app.ui.screens.CourseDirectoryScreen
@@ -82,6 +87,7 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     var isInitialized by remember { mutableStateOf(false) }
     var startDestination by remember { mutableStateOf("login") }
     var pendingLessonTitle by remember { mutableStateOf("教材阅读") }
+    var startupUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
 
     LaunchedEffect(Unit) {
         repository.init()
@@ -91,6 +97,32 @@ private fun LogameeRootApp(repository: LogameeRepository) {
             "login"
         }
         isInitialized = true
+    }
+
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(isInitialized) {
+        if (isInitialized) {
+            runCatching { AppUpdateManager.checkLatestRelease() }
+                .onSuccess { info ->
+                    if (info.hasUpdate && info.tagName != repository.ignoredUpdateTag) {
+                        startupUpdate = info
+                    }
+                }
+        }
+    }
+
+    startupUpdate?.let { info ->
+        UpdateDialog(
+            updateInfo = info,
+            onDismiss = { startupUpdate = null },
+            onIgnoreVersion = {
+                scope.launch {
+                    repository.ignoreUpdateVersion(info.tagName)
+                }
+                startupUpdate = null
+            }
+        )
     }
 
     if (!isInitialized) {
