@@ -157,10 +157,28 @@ private const val MOBILE_ENHANCE_JS = """
       }
     }
   }
+  function patchReadingPill() {
+    if (window.innerWidth > 768) return;
+    var els = document.querySelectorAll('header div, header span, header button, [class*="fixed"], [class*="sticky"], [class*="rounded-full"]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || el.dataset.lfPillHidden) continue;
+      var txt = (el.textContent || '').trim();
+      if (txt === '阅读中' || txt === 'Reading' || txt === '阅读计时中') {
+        var rect = el.getBoundingClientRect();
+        if (rect.top >= 0 && rect.top < 96 && rect.height > 0 && rect.height < 64 && rect.width < 180) {
+          el.dataset.lfPillHidden = '1';
+          el.style.setProperty('display', 'none', 'important');
+        }
+      }
+    }
+  }
   patchIframes();
+  patchReadingPill();
   if (!window.__logameeAndroidObserver && document.body) {
     window.__logameeAndroidObserver = new MutationObserver(function() {
       patchIframes();
+      patchReadingPill();
     });
     window.__logameeAndroidObserver.observe(document.body, { childList: true, subtree: true });
   }
