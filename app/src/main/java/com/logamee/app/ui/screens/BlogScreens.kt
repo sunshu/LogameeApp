@@ -6,17 +6,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -58,18 +65,19 @@ fun BlogListScreen(
     onOpenDetail: (slug: String, title: String) -> Unit
 ) {
     var posts by remember { mutableStateOf<List<BlogPostSummaryDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun load() {
         scope.launch {
-            isLoading = true
             errorMsg = null
+            repository.getCachedBlogPosts()?.let { posts = it }
+            isRefreshing = true
             runCatching { repository.getBlogPosts(page = 1) }
                 .onSuccess { posts = it }
-                .onFailure { errorMsg = it.message ?: "加载失败" }
-            isLoading = false
+                .onFailure { if (posts.isEmpty()) errorMsg = it.message ?: "加载失败" }
+            isRefreshing = false
         }
     }
 
@@ -90,17 +98,21 @@ fun BlogListScreen(
                         containerColor = MaterialTheme.colorScheme.surface
                     )
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                if (isRefreshing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+                } else {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
             }
         }
     ) { innerPadding ->
         when {
-            isLoading -> Box(
+            isRefreshing && posts.isEmpty() -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) { CircularProgressIndicator() }
 
-            errorMsg != null -> Box(
+            errorMsg != null && posts.isEmpty() -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
@@ -133,7 +145,7 @@ fun BlogListScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(168.dp)
+                                        .height(172.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -155,12 +167,59 @@ fun BlogListScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "${post.author?.displayName ?: "逻辑帧"} · ${post.viewCount ?: 0} 阅读 · ${post.likesCount ?: 0} 赞",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    post.author?.resolvedAvatar?.let { avatar ->
+                                        AsyncImage(
+                                            model = avatar,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(18.dp).clip(CircleShape)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = post.author?.displayName ?: "逻辑帧",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Outlined.Visibility,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = "${post.viewCount ?: 0}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Outlined.ThumbUp,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = "${post.likesCount ?: 0}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -178,18 +237,19 @@ fun BlogDetailScreen(
     onBack: () -> Unit
 ) {
     var detail by remember { mutableStateOf<BlogPostDetailDto?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun load() {
         scope.launch {
-            isLoading = true
             errorMsg = null
+            repository.getCachedBlogDetail(slug)?.let { detail = it }
+            isRefreshing = true
             runCatching { repository.getBlogDetail(slug) }
                 .onSuccess { detail = it }
-                .onFailure { errorMsg = it.message ?: "加载失败" }
-            isLoading = false
+                .onFailure { if (detail == null) errorMsg = it.message ?: "加载失败" }
+            isRefreshing = false
         }
     }
 
@@ -217,17 +277,21 @@ fun BlogDetailScreen(
                         containerColor = MaterialTheme.colorScheme.surface
                     )
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                if (isRefreshing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+                } else {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
             }
         }
     ) { innerPadding ->
         when {
-            isLoading -> Box(
+            isRefreshing && detail == null -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) { CircularProgressIndicator() }
 
-            errorMsg != null || detail == null -> Box(
+            detail == null -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
@@ -258,12 +322,23 @@ fun BlogDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "${post.author?.displayName ?: "逻辑帧"} · ${post.viewCount ?: 0} 阅读 · ${post.likesCount ?: 0} 赞",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            post.author?.resolvedAvatar?.let { avatar ->
+                                AsyncImage(
+                                    model = avatar,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(22.dp).clip(CircleShape)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = "${post.author?.displayName ?: "逻辑帧"} · ${post.viewCount ?: 0} 阅读 · ${post.likesCount ?: 0} 赞",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Spacer(Modifier.height(12.dp))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     }

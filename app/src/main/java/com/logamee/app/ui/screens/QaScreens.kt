@@ -22,15 +22,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -48,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,18 +71,19 @@ fun QaListScreen(
 ) {
     var sortBy by remember { mutableStateOf("latest") }
     var questions by remember { mutableStateOf<List<QaQuestionDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun load(sort: String) {
         scope.launch {
-            isLoading = true
             errorMsg = null
+            repository.getCachedQaQuestions(sort)?.let { questions = it }
+            isRefreshing = true
             runCatching { repository.getQaQuestions(page = 1, sortBy = sort) }
                 .onSuccess { questions = it }
-                .onFailure { errorMsg = it.message ?: "加载失败" }
-            isLoading = false
+                .onFailure { if (questions.isEmpty()) errorMsg = it.message ?: "加载失败" }
+            isRefreshing = false
         }
     }
 
@@ -99,7 +104,11 @@ fun QaListScreen(
                         containerColor = MaterialTheme.colorScheme.surface
                     )
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                if (isRefreshing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+                } else {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
             }
         }
     ) { innerPadding ->
@@ -108,42 +117,55 @@ fun QaListScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                val chipColors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FilterChip(
-                    selected = sortBy == "latest",
-                    onClick = { sortBy = "latest" },
-                    label = { Text("最新") },
-                    colors = chipColors,
-                    border = null,
-                    shape = RoundedCornerShape(20.dp)
-                )
-                FilterChip(
-                    selected = sortBy == "hot",
-                    onClick = { sortBy = "hot" },
-                    label = { Text("热门") },
-                    colors = chipColors,
-                    border = null,
-                    shape = RoundedCornerShape(20.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.width(180.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("latest" to "最新", "hot" to "热门").forEach { (key, label) ->
+                            val selected = sortBy == key
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                shadowElevation = if (selected) 1.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { sortBy = key }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             when {
-                isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                isRefreshing && questions.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                errorMsg != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                errorMsg != null && questions.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("加载失败：$errorMsg", color = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.height(10.dp))
@@ -164,41 +186,43 @@ fun QaListScreen(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    if (q.isTop == true || q.isPinned == true) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "置顶",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
+                                if (q.isTop == true || q.isPinned == true || q.resolvedCourseName != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (q.isTop == true || q.isPinned == true) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "置顶",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                        q.resolvedCourseName?.let { courseName ->
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = courseName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
                                         }
                                     }
-                                    q.resolvedCourseName?.let { courseName ->
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                text = courseName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
+                                    Spacer(Modifier.height(6.dp))
                                 }
 
-                                Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = q.title,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -216,21 +240,32 @@ fun QaListScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    q.author?.resolvedAvatar?.let { avatar ->
-                                        AsyncImage(
-                                            model = avatar,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(18.dp).clip(CircleShape)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        q.author?.resolvedAvatar?.let { avatar ->
+                                            AsyncImage(
+                                                model = avatar,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.size(18.dp).clip(CircleShape)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                        Text(
+                                            text = q.author?.displayName ?: "学员",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Spacer(Modifier.width(6.dp))
                                     }
-                                    Text(
-                                        text = "${q.author?.displayName ?: "学员"} · ${q.viewsCount ?: 0} 浏览 · ${q.repliesCount ?: 0} 回复 · ${q.likesCount ?: 0} 赞",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        IconStat(Icons.Outlined.Visibility, "${q.viewsCount ?: 0}")
+                                        IconStat(Icons.Outlined.ChatBubbleOutline, "${q.repliesCount ?: 0}")
+                                        IconStat(Icons.Outlined.ThumbUp, "${q.likesCount ?: 0}")
+                                    }
                                 }
                             }
                         }
@@ -238,6 +273,24 @@ fun QaListScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun IconStat(icon: ImageVector, count: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(3.dp))
+        Text(
+            text = count,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -250,21 +303,25 @@ fun QaDetailScreen(
 ) {
     var question by remember { mutableStateOf<QaQuestionDto?>(null) }
     var comments by remember { mutableStateOf<List<QaCommentDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun load() {
         scope.launch {
-            isLoading = true
             errorMsg = null
+            repository.getCachedQaDetail(questionId)?.let { cached ->
+                question = cached.question
+                comments = cached.comments
+            }
+            isRefreshing = true
             runCatching { repository.getQaDetail(questionId) }
-                .onSuccess { (q, c) ->
-                    question = q
-                    comments = c
+                .onSuccess { bundle ->
+                    question = bundle.question
+                    comments = bundle.comments
                 }
-                .onFailure { errorMsg = it.message ?: "加载失败" }
-            isLoading = false
+                .onFailure { if (question == null) errorMsg = it.message ?: "加载失败" }
+            isRefreshing = false
         }
     }
 
@@ -285,17 +342,21 @@ fun QaDetailScreen(
                         containerColor = MaterialTheme.colorScheme.surface
                     )
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                if (isRefreshing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+                } else {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
             }
         }
     ) { innerPadding ->
         when {
-            isLoading -> Box(
+            isRefreshing && question == null -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) { CircularProgressIndicator() }
 
-            errorMsg != null || question == null -> Box(
+            question == null -> Box(
                 Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
@@ -327,21 +388,30 @@ fun QaDetailScreen(
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                                 )
                                 Spacer(Modifier.height(10.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    q.author?.resolvedAvatar?.let { avatar ->
-                                        AsyncImage(
-                                            model = avatar,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(24.dp).clip(CircleShape)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        q.author?.resolvedAvatar?.let { avatar ->
+                                            AsyncImage(
+                                                model = avatar,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.size(24.dp).clip(CircleShape)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Text(
+                                            text = q.author?.displayName ?: "学员",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
                                         )
-                                        Spacer(Modifier.width(8.dp))
                                     }
-                                    Text(
-                                        text = "${q.author?.displayName ?: "学员"} · ${q.viewsCount ?: 0} 浏览 · ${q.likesCount ?: 0} 赞",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        IconStat(Icons.Outlined.Visibility, "${q.viewsCount ?: 0}")
+                                        IconStat(Icons.Outlined.ThumbUp, "${q.likesCount ?: 0}")
+                                    }
                                 }
                                 Spacer(Modifier.height(14.dp))
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)

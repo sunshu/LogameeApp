@@ -1,5 +1,7 @@
 package com.logamee.app.data.repository
 
+import android.content.Context
+import com.logamee.app.data.local.LocalCacheStore
 import com.logamee.app.data.local.TokenStore
 import com.logamee.app.data.model.BlogPostDetailDto
 import com.logamee.app.data.model.BlogPostSummaryDto
@@ -14,8 +16,10 @@ import com.logamee.app.data.model.QaQuestionDto
 import com.logamee.app.data.model.UserProfileDto
 import com.logamee.app.data.remote.LogameeApi
 import com.logamee.app.data.remote.NetworkModule
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
+@Serializable
 data class CourseDirectoryBundle(
     val course: CourseDto,
     val chapters: List<ChapterDto>,
@@ -25,10 +29,23 @@ data class CourseDirectoryBundle(
     val qaTotal: Int
 )
 
+@Serializable
+data class QaDetailBundle(
+    val question: QaQuestionDto,
+    val comments: List<QaCommentDto>
+)
+
 class LogameeRepository(
+    private val context: Context,
     private val api: LogameeApi,
-    private val tokenStore: TokenStore
+    private val tokenStore: TokenStore,
+    private val cacheStore: LocalCacheStore
 ) {
+    private val json = NetworkModule.json
+
+    @Volatile
+    var webAuthSyncedInSession: Boolean = false
+
     val accessToken: String?
         get() = tokenStore.cachedAccessToken
 
@@ -48,36 +65,86 @@ class LogameeRepository(
     suspend fun login(account: String, password: String): UserProfileDto {
         val resp = api.login(LoginRequest(account = account.trim(), password = password))
         tokenStore.saveTokens(resp.accessToken, resp.refreshToken)
+        webAuthSyncedInSession = false
         return runCatching {
             val user = api.getMe()
-            tokenStore.saveCurrentUserJson(NetworkModule.json.encodeToString(user))
+            tokenStore.saveCurrentUserJson(json.encodeToString(user))
+            cacheStore.put("my_profile", json.encodeToString(user))
             user
         }.getOrElse { UserProfileDto(username = account.trim()) }
     }
 
     suspend fun logout() {
         tokenStore.clear()
+        cacheStore.clearAll()
+        webAuthSyncedInSession = false
     }
 
-    suspend fun getMe(): UserProfileDto {
-        val user = api.getMe()
-        tokenStore.saveCurrentUserJson(NetworkModule.json.encodeToString(user))
-        return user
+    suspend fun getCacheSizeLabel(): String {
+        val bytes = cacheStore.totalCacheBytes(context.cacheDir)
+        return when {
+            bytes < 1024L -> "$bytes B"
+            bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+            else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+        }
     }
+
+    suspend fun clearAllCaches() {
+        cacheStore.clearAll()
+        runCatching {
+            context.cacheDir.listFiles()?.forEach { file ->
+                if (file.name == "http_cache" || file.name == "image_cache" || file.name == "api_json_cache") {
+                    file.deleteRecursively()
+                }
+            }
+        }
+    }
+
+    // --- Profile ---
+    suspend fun getCachedMyProfile(): UserProfileDto? =
+        cacheStore.get("my_profile")?.let { runCatching { json.decodeFromString<UserProfileDto>(it) }.getOrNull() }
 
     suspend fun getMyProfile(): UserProfileDto {
         val user = runCatching { api.getMyProfile() }.getOrElse { api.getMe() }
-        tokenStore.saveCurrentUserJson(NetworkModule.json.encodeToString(user))
+        val encoded = json.encodeToString(user)
+        tokenStore.saveCurrentUserJson(encoded)
+        cacheStore.put("my_profile", encoded)
         return user
     }
 
-    suspend fun getMyCourses(): List<EnrolledCourseDto> = api.getMyCourses()
+    // --- Courses ---
+    suspend fun getCachedMyCourses(): List<EnrolledCourseDto>? =
+        cacheStore.get("my_courses")?.let { runCatching { json.decodeFromString<List<EnrolledCourseDto>>(it) }.getOrNull() }
 
-    suspend fun getPaidCourses(): List<CourseDto> =
-        api.getPublicCourses(excludeFreeDigital = true, skip = 0, limit = 30).items
+    suspend fun getMyCourses(): List<EnrolledCourseDto> {
+        val list = api.getMyCourses()
+        cacheStore.put("my_courses", json.encodeToString(list))
+        return list
+    }
 
-    suspend fun getFreeCourses(): List<CourseDto> =
-        api.getPublicCourses(type = "digital", isFree = true, skip = 0, limit = 48).items
+    suspend fun getCachedPaidCourses(): List<CourseDto>? =
+        cacheStore.get("paid_courses")?.let { runCatching { json.decodeFromString<List<CourseDto>>(it) }.getOrNull() }
+
+    suspend fun getPaidCourses(): List<CourseDto> {
+        val list = api.getPublicCourses(excludeFreeDigital = true, skip = 0, limit = 30).items
+        cacheStore.put("paid_courses", json.encodeToString(list))
+        return list
+    }
+
+    suspend fun getCachedFreeCourses(): List<CourseDto>? =
+        cacheStore.get("free_courses")?.let { runCatching { json.decodeFromString<List<CourseDto>>(it) }.getOrNull() }
+
+    suspend fun getFreeCourses(): List<CourseDto> {
+        val list = api.getPublicCourses(type = "digital", isFree = true, skip = 0, limit = 48).items
+        cacheStore.put("free_courses", json.encodeToString(list))
+        return list
+    }
+
+    // --- Course Directory ---
+    suspend fun getCachedCourseDirectory(courseId: Int): CourseDirectoryBundle? =
+        cacheStore.get("course_dir_$courseId")?.let {
+            runCatching { json.decodeFromString<CourseDirectoryBundle>(it) }.getOrNull()
+        }
 
     suspend fun getCourseDirectory(courseId: Int): CourseDirectoryBundle {
         val isLoggedIn = !accessToken.isNullOrBlank()
@@ -97,7 +164,7 @@ class LogameeRepository(
             api.getQaQuestions(page = 1, limit = 20, sortBy = "latest", courseId = courseId)
         }.getOrNull()
 
-        return CourseDirectoryBundle(
+        val bundle = CourseDirectoryBundle(
             course = course,
             chapters = chapters,
             completedLessons = completed,
@@ -105,20 +172,59 @@ class LogameeRepository(
             qaQuestions = qaResp?.items.orEmpty(),
             qaTotal = qaResp?.total ?: 0
         )
+        cacheStore.put("course_dir_$courseId", json.encodeToString(bundle))
+        return bundle
     }
 
-    suspend fun getQaQuestions(page: Int = 1, sortBy: String = "latest", courseId: Int? = null): List<QaQuestionDto> =
-        api.getQaQuestions(page = page, limit = 20, sortBy = sortBy, courseId = courseId).items
+    // --- Q&A ---
+    suspend fun getCachedQaQuestions(sortBy: String): List<QaQuestionDto>? =
+        cacheStore.get("qa_list_$sortBy")?.let {
+            runCatching { json.decodeFromString<List<QaQuestionDto>>(it) }.getOrNull()
+        }
 
-    suspend fun getQaDetail(questionId: Int): Pair<QaQuestionDto, List<QaCommentDto>> {
+    suspend fun getQaQuestions(page: Int = 1, sortBy: String = "latest", courseId: Int? = null): List<QaQuestionDto> {
+        val items = api.getQaQuestions(page = page, limit = 20, sortBy = sortBy, courseId = courseId).items
+        if (page == 1 && courseId == null) {
+            cacheStore.put("qa_list_$sortBy", json.encodeToString(items))
+        }
+        return items
+    }
+
+    suspend fun getCachedQaDetail(questionId: Int): QaDetailBundle? =
+        cacheStore.get("qa_detail_$questionId")?.let {
+            runCatching { json.decodeFromString<QaDetailBundle>(it) }.getOrNull()
+        }
+
+    suspend fun getQaDetail(questionId: Int): QaDetailBundle {
         val detail = api.getQaQuestionDetail(questionId)
         val comments = runCatching { api.getQaComments(questionId).items }.getOrDefault(emptyList())
-        return detail to comments
+        val bundle = QaDetailBundle(detail, comments)
+        cacheStore.put("qa_detail_$questionId", json.encodeToString(bundle))
+        return bundle
     }
 
-    suspend fun getBlogPosts(page: Int = 1): List<BlogPostSummaryDto> =
-        api.getBlogPosts(page = page, limit = 30).items
+    // --- Blog ---
+    suspend fun getCachedBlogPosts(): List<BlogPostSummaryDto>? =
+        cacheStore.get("blog_list")?.let {
+            runCatching { json.decodeFromString<List<BlogPostSummaryDto>>(it) }.getOrNull()
+        }
 
-    suspend fun getBlogDetail(slug: String): BlogPostDetailDto =
-        api.getBlogDetail(slug)
+    suspend fun getBlogPosts(page: Int = 1): List<BlogPostSummaryDto> {
+        val items = api.getBlogPosts(page = page, limit = 30).items
+        if (page == 1) {
+            cacheStore.put("blog_list", json.encodeToString(items))
+        }
+        return items
+    }
+
+    suspend fun getCachedBlogDetail(slug: String): BlogPostDetailDto? =
+        cacheStore.get("blog_detail_$slug")?.let {
+            runCatching { json.decodeFromString<BlogPostDetailDto>(it) }.getOrNull()
+        }
+
+    suspend fun getBlogDetail(slug: String): BlogPostDetailDto {
+        val detail = api.getBlogDetail(slug)
+        cacheStore.put("blog_detail_$slug", json.encodeToString(detail))
+        return detail
+    }
 }

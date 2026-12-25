@@ -20,15 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +63,8 @@ import com.logamee.app.R
 import com.logamee.app.data.model.CourseDto
 import com.logamee.app.data.model.EnrolledCourseDto
 import com.logamee.app.data.repository.LogameeRepository
+import com.logamee.app.ui.theme.LogicBlue
+import com.logamee.app.ui.theme.LogicBlueDeep
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -77,14 +81,21 @@ fun CoursesScreen(
     var myCourses by remember { mutableStateOf<List<EnrolledCourseDto>>(emptyList()) }
     var paidCourses by remember { mutableStateOf<List<CourseDto>>(emptyList()) }
     var freeCourses by remember { mutableStateOf<List<CourseDto>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun loadTab(tab: Int) {
         scope.launch {
-            isLoading = true
             errorMsg = null
+            // 1. Show disk/memory cache immediately (SWR)
+            when (tab) {
+                0 -> if (isLoggedIn) repository.getCachedMyCourses()?.let { myCourses = it }
+                1 -> repository.getCachedPaidCourses()?.let { paidCourses = it }
+                2 -> repository.getCachedFreeCourses()?.let { freeCourses = it }
+            }
+            // 2. Refresh in background
+            isRefreshing = true
             runCatching {
                 when (tab) {
                     0 -> if (isLoggedIn) myCourses = repository.getMyCourses()
@@ -92,9 +103,14 @@ fun CoursesScreen(
                     2 -> freeCourses = repository.getFreeCourses()
                 }
             }.onFailure { e ->
-                errorMsg = e.message ?: "加载失败"
+                val hasData = when (tab) {
+                    0 -> myCourses.isNotEmpty()
+                    1 -> paidCourses.isNotEmpty()
+                    else -> freeCourses.isNotEmpty()
+                }
+                if (!hasData) errorMsg = e.message ?: "加载失败"
             }
-            isLoading = false
+            isRefreshing = false
         }
     }
 
@@ -139,7 +155,13 @@ fun CoursesScreen(
                         containerColor = MaterialTheme.colorScheme.surface
                     )
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                if (isRefreshing) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(2.dp)
+                    )
+                } else {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
             }
         }
     ) { innerPadding ->
@@ -148,43 +170,55 @@ fun CoursesScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Row(
+            // Sleek segmented tab bar
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                val chipColors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FilterChip(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    label = { Text("我的教材") },
-                    colors = chipColors,
-                    border = null,
-                    shape = RoundedCornerShape(20.dp)
-                )
-                FilterChip(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    label = { Text("多模态教材") },
-                    colors = chipColors,
-                    border = null,
-                    shape = RoundedCornerShape(20.dp)
-                )
-                FilterChip(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    label = { Text("免费教材") },
-                    colors = chipColors,
-                    border = null,
-                    shape = RoundedCornerShape(20.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("我的教材", "多模态教材", "免费教材").forEachIndexed { idx, label ->
+                            val selected = selectedTab == idx
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                shadowElevation = if (selected) 1.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { selectedTab = idx }
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val currentEmpty = when (selectedTab) {
+                0 -> myCourses.isEmpty()
+                1 -> paidCourses.isEmpty()
+                else -> freeCourses.isEmpty()
             }
 
             when {
@@ -199,12 +233,12 @@ fun CoursesScreen(
                         }
                     }
                 }
-                isLoading -> {
+                isRefreshing && currentEmpty -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
                 }
-                errorMsg != null -> {
+                errorMsg != null && currentEmpty -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -222,10 +256,30 @@ fun CoursesScreen(
                             Text("暂无已加入的教材", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else {
+                        val recentCourse = remember(myCourses) {
+                            myCourses.firstOrNull { it.lastLessonId != null } ?: myCourses.first()
+                        }
                         LazyColumn(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            item(key = "resume_hero") {
+                                ResumeLearningBanner(
+                                    enrolled = recentCourse,
+                                    onContinue = {
+                                        val lid = recentCourse.lastLessonId
+                                        if (lid != null) {
+                                            onContinueLesson(
+                                                recentCourse.courseId,
+                                                lid,
+                                                recentCourse.course?.name ?: "课程阅读"
+                                            )
+                                        } else {
+                                            onOpenCourseDirectory(recentCourse.courseId)
+                                        }
+                                    }
+                                )
+                            }
                             items(myCourses, key = { it.id }) { enrolled ->
                                 EnrolledCourseCard(
                                     enrolled = enrolled,
@@ -273,6 +327,66 @@ fun CoursesScreen(
 }
 
 @Composable
+private fun ResumeLearningBanner(
+    enrolled: EnrolledCourseDto,
+    onContinue: () -> Unit
+) {
+    val rawPct = enrolled.progress ?: 0.0
+    val pct = if (rawPct.isNaN()) 0.0 else rawPct.coerceIn(0.0, 100.0)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(LogicBlue, LogicBlueDeep)))
+            .clickable(onClick = onContinue)
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "最近学习 · ${pct.roundToInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.82f)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = enrolled.course?.name ?: "课程 #${enrolled.courseId}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val anchor = enrolled.resolvedAnchorHeading
+                if (!anchor.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = anchor,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Button(
+                onClick = onContinue,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = LogicBlue
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(2.dp))
+                Text("继续", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun EnrolledCourseCard(
     enrolled: EnrolledCourseDto,
     onOpenDirectory: () -> Unit,
@@ -282,6 +396,7 @@ private fun EnrolledCourseCard(
     val rawPct = enrolled.progress ?: 0.0
     val pct = if (rawPct.isNaN()) 0.0 else rawPct.coerceIn(0.0, 100.0)
     val coverUrl = course?.resolvedCoverImage
+    val isDone = enrolled.resolvedIsCompleted || pct >= 99.5
 
     Card(
         modifier = Modifier
@@ -306,12 +421,24 @@ private fun EnrolledCourseCard(
                     Spacer(modifier = Modifier.width(12.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = course?.name?.ifBlank { "课程 #${enrolled.courseId}" } ?: "课程 #${enrolled.courseId}",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = course?.name?.ifBlank { "课程 #${enrolled.courseId}" } ?: "课程 #${enrolled.courseId}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isDone) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "已学完",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                     val anchor = enrolled.resolvedAnchorHeading
                     if (!anchor.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(4.dp))
@@ -350,7 +477,7 @@ private fun EnrolledCourseCard(
                 Text(
                     text = "${pct.roundToInt()}%",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (isDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -361,6 +488,7 @@ private fun EnrolledCourseCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
+                color = if (isDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant
             )
 

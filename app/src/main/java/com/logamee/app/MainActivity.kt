@@ -249,6 +249,8 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                     accessToken = repository.accessToken,
                     refreshToken = repository.refreshToken,
                     currentUserJson = repository.currentUserJson,
+                    authAlreadySynced = repository.webAuthSyncedInSession,
+                    onAuthSynced = { repository.webAuthSyncedInSession = true },
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -260,6 +262,8 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                     accessToken = repository.accessToken,
                     refreshToken = repository.refreshToken,
                     currentUserJson = repository.currentUserJson,
+                    authAlreadySynced = repository.webAuthSyncedInSession,
+                    onAuthSynced = { repository.webAuthSyncedInSession = true },
                     onBack = { navController.popBackStack() }
                 )
             }

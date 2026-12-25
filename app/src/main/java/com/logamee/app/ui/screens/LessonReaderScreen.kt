@@ -128,6 +128,8 @@ fun LessonReaderScreen(
     accessToken: String?,
     refreshToken: String?,
     currentUserJson: String?,
+    authAlreadySynced: Boolean = false,
+    onAuthSynced: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -304,6 +306,7 @@ fun LessonReaderScreen(
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
+                                cacheMode = WebSettings.LOAD_DEFAULT
                                 mediaPlaybackRequiresUserGesture = false
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
@@ -360,7 +363,8 @@ fun LessonReaderScreen(
                             }
 
                             webViewRef = this
-                            if (!accessToken.isNullOrBlank()) {
+                            if (!accessToken.isNullOrBlank() && !authAlreadySynced) {
+                                onAuthSynced()
                                 loadDataWithBaseURL(
                                     NetworkModule.WEB_BASE_URL,
                                     bootstrapHtml,
