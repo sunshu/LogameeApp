@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -66,6 +69,25 @@ private const val MOBILE_ENHANCE_JS = """
     var style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = [
+      /* 1. Narrow side margins for wider mobile reading area */
+      '@media (max-width: 900px) {',
+      '  .typora-content, .markdown-body, .jinxiu-markdown, article, main > div {',
+      '    padding-left: 12px !important;',
+      '    padding-right: 12px !important;',
+      '    max-width: 100% !important;',
+      '  }',
+      '  /* Compact left outline drawer width & items */',
+      '  aside, [class*="sidebar"], [class*="drawer"], [class*="outline"] {',
+      '    max-width: 248px !important;',
+      '  }',
+      '  aside a, aside button, [class*="outline"] a, [class*="outline"] button {',
+      '    font-size: 13px !important;',
+      '    line-height: 1.45 !important;',
+      '    padding-top: 5px !important;',
+      '    padding-bottom: 5px !important;',
+      '  }',
+      '}',
+      /* 2. Compact, crisp horizontally scrollable tables */
       'table {',
       '  display: block !important;',
       '  width: 100% !important;',
@@ -74,23 +96,49 @@ private const val MOBILE_ENHANCE_JS = """
       '  -webkit-overflow-scrolling: touch !important;',
       '  table-layout: auto !important;',
       '  border-collapse: collapse !important;',
-      '  font-size: 14px !important;',
+      '  font-size: 12.5px !important;',
+      '  margin: 10px 0 !important;',
       '}',
       'table th, table td {',
-      '  min-width: 120px !important;',
-      '  max-width: 280px !important;',
+      '  min-width: 76px !important;',
+      '  max-width: 210px !important;',
       '  white-space: normal !important;',
       '  word-break: break-word !important;',
       '  overflow-wrap: break-word !important;',
       '  vertical-align: top !important;',
-      '  padding: 10px 12px !important;',
-      '  line-height: 1.65 !important;',
+      '  padding: 6px 8px !important;',
+      '  line-height: 1.48 !important;',
       '}',
       'table th:first-child, table td:first-child {',
-      '  min-width: 88px !important;',
+      '  min-width: 62px !important;',
       '}',
       'table th {',
       '  white-space: nowrap !important;',
+      '  font-size: 12.5px !important;',
+      '}',
+      'table code {',
+      '  font-size: 11.5px !important;',
+      '  padding: 1px 4px !important;',
+      '}',
+      /* 3. Clean code blocks with horizontal scroll instead of broken ASCII wrapping */
+      'pre {',
+      '  overflow-x: auto !important;',
+      '  -webkit-overflow-scrolling: touch !important;',
+      '  padding: 10px 12px !important;',
+      '  font-size: 12.5px !important;',
+      '  line-height: 1.55 !important;',
+      '  border-radius: 10px !important;',
+      '}',
+      'pre code {',
+      '  white-space: pre !important;',
+      '  font-size: 12.5px !important;',
+      '}',
+      /* 4. Cleaner video player box */
+      'video {',
+      '  width: 100% !important;',
+      '  max-width: 100% !important;',
+      '  border-radius: 10px !important;',
+      '  background: #0f172a !important;',
       '}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(style);
@@ -128,12 +176,15 @@ fun LessonReaderScreen(
     accessToken: String?,
     refreshToken: String?,
     currentUserJson: String?,
+    showTopBar: Boolean = true,
     authAlreadySynced: Boolean = false,
     onAuthSynced: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val isLearningPage = remember(targetUrl) { targetUrl.contains("/course-learning/") }
+    val transparentPoster = remember { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
     var loadProgress by remember { mutableIntStateOf(0) }
     var pageTitle by remember(title) { mutableStateOf(title) }
@@ -196,7 +247,14 @@ fun LessonReaderScreen(
     BackHandler(enabled = fullscreenContainer != null || webViewRef?.canGoBack() == true) {
         when {
             fullscreenContainer != null -> exitFullscreen()
-            webViewRef?.canGoBack() == true -> webViewRef?.goBack()
+            webViewRef?.canGoBack() == true -> {
+                val curUrl = webViewRef?.url.orEmpty()
+                if (isLearningPage && curUrl.contains("/course-learning/")) {
+                    onBack()
+                } else {
+                    webViewRef?.goBack()
+                }
+            }
             else -> onBack()
         }
     }
@@ -249,136 +307,167 @@ fun LessonReaderScreen(
         """.trimIndent()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            topBar = {
-                Column {
-                    TopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                            }
-                        },
-                        title = {
-                            Text(
-                                text = pageTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-                            )
-                        },
-                        actions = {
-                            IconButton(onClick = { webViewRef?.reload() }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "刷新")
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        )
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                }
-            }
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (loadProgress in 1..99) {
-                    LinearProgressIndicator(
-                        progress = { loadProgress / 100f },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                cacheMode = WebSettings.LOAD_DEFAULT
-                                mediaPlaybackRequiresUserGesture = false
-                                loadWithOverviewMode = true
-                                useWideViewPort = true
-                                builtInZoomControls = false
-                                displayZoomControls = false
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            }
-
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    loadProgress = newProgress
-                                }
-
-                                override fun onReceivedTitle(view: WebView?, newTitle: String?) {
-                                    if (!newTitle.isNullOrBlank() &&
-                                        !newTitle.startsWith("http") &&
-                                        !newTitle.contains("logamee.com")
-                                    ) {
-                                        pageTitle = newTitle
-                                    }
-                                }
-
-                                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                                    if (view != null) {
-                                        enterFullscreen(view, callback)
-                                    }
-                                }
-
-                                override fun onHideCustomView() {
-                                    exitFullscreen()
-                                }
-                            }
-
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean {
-                                    val url = request?.url?.toString() ?: return false
-                                    return !url.startsWith("http://") && !url.startsWith("https://")
-                                }
-
-                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                    super.onPageStarted(view, url, favicon)
-                                    loadProgress = 10
-                                }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    super.onPageFinished(view, url)
-                                    if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
-                                        view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
-                                    }
-                                }
-                            }
-
-                            webViewRef = this
-                            if (!accessToken.isNullOrBlank() && !authAlreadySynced) {
-                                onAuthSynced()
-                                loadDataWithBaseURL(
-                                    NetworkModule.WEB_BASE_URL,
-                                    bootstrapHtml,
-                                    "text/html",
-                                    "utf-8",
-                                    null
-                                )
-                            } else {
-                                loadUrl(targetUrl)
-                            }
-                        }
-                    }
+    val webContent: @Composable (Modifier) -> Unit = { contentModifier ->
+        Column(modifier = contentModifier) {
+            if (loadProgress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { loadProgress / 100f },
+                    modifier = Modifier.fillMaxWidth().padding(0.dp)
                 )
             }
+
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            cacheMode = WebSettings.LOAD_DEFAULT
+                            mediaPlaybackRequiresUserGesture = false
+                            loadWithOverviewMode = true
+                            useWideViewPort = true
+                            builtInZoomControls = false
+                            displayZoomControls = false
+                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        }
+
+                        webChromeClient = object : WebChromeClient() {
+                            override fun getDefaultVideoPoster(): Bitmap = transparentPoster
+
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                loadProgress = newProgress
+                            }
+
+                            override fun onReceivedTitle(view: WebView?, newTitle: String?) {
+                                if (!newTitle.isNullOrBlank() &&
+                                    !newTitle.startsWith("http") &&
+                                    !newTitle.contains("logamee.com")
+                                ) {
+                                    pageTitle = newTitle
+                                }
+                            }
+
+                            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                if (view != null) {
+                                    enterFullscreen(view, callback)
+                                }
+                            }
+
+                            override fun onHideCustomView() {
+                                exitFullscreen()
+                            }
+                        }
+
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val url = request?.url?.toString() ?: return false
+                                if (isLearningPage && (url.contains("/course-intermediate/") || url.endsWith("/courses"))) {
+                                    onBack()
+                                    return true
+                                }
+                                return !url.startsWith("http://") && !url.startsWith("https://")
+                            }
+
+                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                super.doUpdateVisitedHistory(view, url, isReload)
+                                if (isLearningPage && url != null &&
+                                    (url.contains("/course-intermediate/") || url.endsWith("/courses"))
+                                ) {
+                                    onBack()
+                                } else if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
+                                    view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
+                                }
+                            }
+
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                super.onPageStarted(view, url, favicon)
+                                loadProgress = 10
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
+                                    view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
+                                }
+                            }
+                        }
+
+                        webViewRef = this
+                        if (!accessToken.isNullOrBlank() && !authAlreadySynced) {
+                            onAuthSynced()
+                            loadDataWithBaseURL(
+                                NetworkModule.WEB_BASE_URL,
+                                bootstrapHtml,
+                                "text/html",
+                                "utf-8",
+                                null
+                            )
+                        } else {
+                            loadUrl(targetUrl)
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (showTopBar) {
+            Scaffold(
+                topBar = {
+                    Column {
+                        TopAppBar(
+                            navigationIcon = {
+                                IconButton(onClick = onBack) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                                }
+                            },
+                            title = {
+                                Text(
+                                    text = pageTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                            },
+                            actions = {
+                                IconButton(onClick = { webViewRef?.reload() }) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    }
+                }
+            ) { innerPadding ->
+                webContent(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                )
+            }
+        } else {
+            // Single clean header: let the learning page's own bar sit directly below the status bar
+            webContent(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            )
         }
     }
 }
