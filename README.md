@@ -32,8 +32,9 @@
 
 ## CI/CD 自动打包（GitHub Actions）
 
-仓库已配置 [.github/workflows/android-build.yml](.github/workflows/android-build.yml)：
+仓库已配置 [.github/workflows/android-build.yml](.github/workflows/android-build.yml) 及签名 Secrets（`KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）：
 
-- **每次推送 `main`、提 PR 或手动触发（Actions → Run workflow）**：自动构建并上传 `LogameeApp-debug-<run_number>.apk`（在对应 Actions Run 页面底部 **Artifacts** 处直接下载安装）。
-- **推送版本标签（如 `git tag v0.1.0 && git push origin v0.1.0`）**：自动创建 GitHub Release 并附带 APK 下载包。
+- **每次推送 `main` 或手动触发（Actions → Run workflow）**：自动构建并上传正式签名的 `LogameeApp-release-<run_number>.apk`（在对应 Actions Run 页面底部 **Artifacts** 处直接下载安装）。
+- **外部 PR（无 Secrets 权限时）**：自动回退为构建 Debug APK 验证编译。
+- **推送版本标签（如 `git tag v0.1.0 && git push origin v0.1.0`）**：自动创建 GitHub Release 并附带正式签名 Release APK。
 
