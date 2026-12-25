@@ -21,7 +21,7 @@
 
 ---
 
-## 📱 扫码下载体验
+## 扫码下载体验
 
 <table>
   <tr>
@@ -41,7 +41,7 @@
 
 ---
 
-## 🖼️ 应用截图
+## 应用截图
 
 <div align="center">
   <table>
@@ -85,7 +85,7 @@
 
 ---
 
-## ✨ 核心特性
+## 核心特性
 
 | 模块 | 说明 |
 | :--- | :--- |
@@ -97,7 +97,7 @@
 
 ---
 
-## 🛠️ 技术栈与本地构建
+## 技术栈与本地构建
 
 - **UI**：Jetpack Compose + Material 3 + Navigation Compose
 - **网络与序列化**：Retrofit 2 + OkHttp 4 + `kotlinx.serialization`
@@ -113,7 +113,7 @@
 
 ---
 
-## 🚀 CI/CD 自动打包与发版
+## CI/CD 自动打包与发版
 
 仓库通过 [.github/workflows/android-build.yml](.github/workflows/android-build.yml) 实现全自动构建与签名发布：
 

@@ -111,7 +111,7 @@ jobs:
           files: dist/${{ steps.build_release.outputs.apk_name }}
           generate_release_notes: true
           body: |
-            📱 **手机扫码直接下载安装 `${{ steps.build_release.outputs.apk_name }}`**：
+            **手机扫码直接下载安装 `${{ steps.build_release.outputs.apk_name }}`**：
 
             ![扫码下载 APK](https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.build_release.outputs.apk_name }})
 
