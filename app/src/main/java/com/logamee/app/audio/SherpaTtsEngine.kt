@@ -33,12 +33,12 @@ object SherpaTtsEngine {
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-icefall-zh-aishell3.tar.bz2"
 
     val SPEAKERS = listOf(
-        NeuralSpeakerOption(0, "知性女声 (#0)"),
-        NeuralSpeakerOption(21, "温柔女声 (#21)"),
-        NeuralSpeakerOption(66, "沉稳男声 (#66)"),
-        NeuralSpeakerOption(99, "阳光男声 (#99)"),
-        NeuralSpeakerOption(120, "播音男声 (#120)"),
-        NeuralSpeakerOption(150, "清新女声 (#150)")
+        NeuralSpeakerOption(0, "知性女声"),
+        NeuralSpeakerOption(21, "温柔女声"),
+        NeuralSpeakerOption(66, "沉稳男声"),
+        NeuralSpeakerOption(99, "阳光男声"),
+        NeuralSpeakerOption(120, "播音男声"),
+        NeuralSpeakerOption(150, "清新女声")
     )
 
     private val lock = Any()

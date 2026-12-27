@@ -514,18 +514,24 @@ fun LessonReaderScreen(
     }
 
     fun startWebViewAudiobook() {
+        if (loadProgress < 100) {
+            android.widget.Toast.makeText(context, "页面加载中，请稍后再试", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val wv = webViewRef ?: return
         val js = """
             (function() {
-              var root = document.querySelector('.typora-content, .markdown-body, .jinxiu-markdown, article, main') || document.body;
+              var root = document.querySelector('.typora-content, .markdown-body, .jinxiu-markdown, article, main');
+              if (!root) return JSON.stringify([]);
               var nodes = root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote');
               var out = [];
               var idx = 0;
+              var loadingRe = /^(加载中|正在加载|请稍候|验证中|登录中|loading|阅读中)[\.\s…]*$/i;
               for (var i = 0; i < nodes.length; i++) {
                 var el = nodes[i];
                 if (el.closest('pre, code, table, nav, button, header, footer, aside')) continue;
                 var txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-                if (txt.length >= 2 && txt !== '阅读中') {
+                if (txt.length >= 2 && !loadingRe.test(txt)) {
                   el.setAttribute('data-lf-tts-idx', String(idx));
                   out.push(txt);
                   idx++;
@@ -540,6 +546,10 @@ fun LessonReaderScreen(
                 val arr = org.json.JSONArray(unquoted)
                 List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
             }.getOrDefault(emptyList())
+            if (parsed.isEmpty()) {
+                android.widget.Toast.makeText(context, "正文仍在加载中，请稍后再试", android.widget.Toast.LENGTH_SHORT).show()
+                return@evaluateJavascript
+            }
             val lessonMatch = Regex("/course-learning/(\\d+)/(\\d+)").find(targetUrl)
             val realRoute = if (lessonMatch != null) {
                 "lesson/${lessonMatch.groupValues[1]}/${lessonMatch.groupValues[2]}"
@@ -604,7 +614,7 @@ fun LessonReaderScreen(
             )
         }
 
-        if (isLearningPage && !audiobookState.isVisible) {
+        if (isLearningPage && loadProgress >= 100 && !audiobookState.isVisible) {
             androidx.compose.material3.SmallFloatingActionButton(
                 onClick = { startWebViewAudiobook() },
                 containerColor = com.logamee.app.ui.theme.LogicBlue,

@@ -24,11 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -59,13 +59,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.logamee.app.audio.AudiobookController
-import com.logamee.app.audio.AudiobookVoice
 import com.logamee.app.ui.theme.LogicBlue
 import kotlin.math.roundToInt
 
 @Composable
 fun AudiobookPlayerBar(
     modifier: Modifier = Modifier,
+    isOnSourcePage: Boolean = false,
     onOpenSource: ((String) -> Unit)? = null
 ) {
     val state by AudiobookController.state.collectAsState()
@@ -74,6 +74,8 @@ fun AudiobookPlayerBar(
 
     var isDraggingSlider by remember { mutableStateOf(false) }
     var sliderPos by remember { mutableFloatStateOf(0f) }
+
+    val canJumpToSource = !isOnSourcePage && !state.sourceRoute.isNullOrBlank() && onOpenSource != null
 
     LaunchedEffect(state.currentIndex, state.paragraphs.size) {
         if (!isDraggingSlider) {
@@ -98,18 +100,11 @@ fun AudiobookPlayerBar(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Main compact player row
+                // Main compact player row: clicking the card only expands/collapses
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            val route = state.sourceRoute
-                            if (!route.isNullOrBlank() && onOpenSource != null) {
-                                onOpenSource(route)
-                            } else {
-                                expanded = !expanded
-                            }
-                        }
+                        .clickable { expanded = !expanded }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -170,6 +165,20 @@ fun AudiobookPlayerBar(
                         )
                     }
 
+                    if (canJumpToSource) {
+                        IconButton(
+                            onClick = { state.sourceRoute?.let { onOpenSource?.invoke(it) } },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = "跳转原文页",
+                                tint = LogicBlue,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
                     IconButton(
                         onClick = { AudiobookController.togglePlayPause(context) },
                         modifier = Modifier.size(36.dp)
@@ -219,7 +228,7 @@ fun AudiobookPlayerBar(
                     }
                 }
 
-                // Expandable controls: Seek Slider, Auto-Scroll, Jump to Source, Voice, Speed, Sleep Timer
+                // Expandable controls: Seek Slider, Auto-Scroll, Jump to Source, Speed, Sleep Timer
                 AnimatedVisibility(visible = expanded) {
                     Column(
                         modifier = Modifier
@@ -229,7 +238,7 @@ fun AudiobookPlayerBar(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.height(10.dp))
 
-                        // Current full paragraph preview + Jump back to page button
+                        // Current full paragraph preview
                         if (state.currentText.isNotBlank()) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -262,17 +271,16 @@ fun AudiobookPlayerBar(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                val route = state.sourceRoute
-                                if (!route.isNullOrBlank() && onOpenSource != null) {
+                                if (canJumpToSource) {
                                     Row(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable { onOpenSource(route) }
+                                            .clickable { state.sourceRoute?.let { onOpenSource?.invoke(it) } }
                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.OpenInNew,
+                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                             contentDescription = null,
                                             tint = LogicBlue,
                                             modifier = Modifier.size(13.dp)

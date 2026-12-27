@@ -32,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -467,16 +468,43 @@ private fun LogameeRootApp(repository: LogameeRepository) {
             }
             }
 
-            com.logamee.app.ui.components.AudiobookPlayerBar(
-                modifier = Modifier.align(Alignment.BottomCenter),
-                onOpenSource = { route ->
-                    runCatching {
-                        navController.navigate(route) {
-                            launchSingleTop = true
+            val audiobookState by com.logamee.app.audio.AudiobookController.state.collectAsState()
+            val isOnSourcePage = remember(backStackEntry, audiobookState.sourceRoute) {
+                val src = audiobookState.sourceRoute ?: return@remember false
+                val args = backStackEntry?.arguments
+                when (currentRoute) {
+                    "lesson/{courseId}/{lessonId}" -> {
+                        val cid = args?.getInt("courseId") ?: -1
+                        val lid = args?.getInt("lessonId") ?: -1
+                        src == "lesson/$cid/$lid"
+                    }
+                    "offline_reader/{lessonId}" -> {
+                        val lid = args?.getInt("lessonId") ?: -1
+                        src == "offline_reader/$lid"
+                    }
+                    "blog_detail?slug={slug}&title={title}" -> {
+                        val slug = args?.getString("slug").orEmpty()
+                        slug.isNotBlank() && src.startsWith("blog_detail?slug=${Uri.encode(slug)}")
+                    }
+                    else -> false
+                }
+            }
+
+            if (currentRoute != "login") {
+                com.logamee.app.ui.components.AudiobookPlayerBar(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    isOnSourcePage = isOnSourcePage,
+                    onOpenSource = { route ->
+                        if (!isOnSourcePage) {
+                            runCatching {
+                                navController.navigate(route) {
+                                    launchSingleTop = true
+                                }
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
     }
 }
