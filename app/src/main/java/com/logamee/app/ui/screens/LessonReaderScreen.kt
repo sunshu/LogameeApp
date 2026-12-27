@@ -540,13 +540,17 @@ fun LessonReaderScreen(
                 val arr = org.json.JSONArray(unquoted)
                 List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
             }.getOrDefault(emptyList())
-            val encodedUrl = android.net.Uri.encode(targetUrl)
-            val encodedTitle = android.net.Uri.encode(pageTitle)
+            val lessonMatch = Regex("/course-learning/(\\d+)/(\\d+)").find(targetUrl)
+            val realRoute = if (lessonMatch != null) {
+                "lesson/${lessonMatch.groupValues[1]}/${lessonMatch.groupValues[2]}"
+            } else {
+                null
+            }
             com.logamee.app.audio.AudiobookController.start(
                 context = context,
                 title = pageTitle,
                 rawParagraphs = parsed,
-                sourceRoute = "reader?url=$encodedUrl&title=$encodedTitle",
+                sourceRoute = realRoute,
                 sourceUrl = targetUrl
             )
         }
