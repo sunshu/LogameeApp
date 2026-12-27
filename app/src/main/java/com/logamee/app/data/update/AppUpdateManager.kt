@@ -101,8 +101,7 @@ object AppUpdateManager {
 
     private val MIRROR_PREFIXES = listOf(
         "$CF_CUSTOM_BASE/",
-        "$CF_WORKERS_BASE/",
-        "https://ghfast.top/"
+        "$CF_WORKERS_BASE/"
     )
 
     fun buildDownloadCandidates(rawUrl: String, preferMirror: Boolean): List<String> {
