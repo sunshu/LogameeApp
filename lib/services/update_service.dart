@@ -63,16 +63,16 @@ class AppUpdateInfo {
 class UpdateService {
   static const String currentVersion = '0.1.0';
   static const String repo = 'sunshu/LogameeApp';
-  static const String cfMirrorBase = 'https://logame-dl.sunshuformate.workers.dev';
-  static const String cfReleasesApi = '$cfMirrorBase/api/releases';
+  static const String cfCustomBase = 'https://logame-dl.danbaokid.com';
+  static const String cfWorkersBase = 'https://logame-dl.sunshuformate.workers.dev';
   static const String releasesApi =
       'https://api.github.com/repos/$repo/releases?per_page=20';
   static const String allReleasesWeb = 'https://github.com/$repo/releases';
 
   static const List<String> mirrorPrefixes = [
-    '$cfMirrorBase/',
+    '$cfCustomBase/',
+    '$cfWorkersBase/',
     'https://ghfast.top/',
-    'https://gh-proxy.com/',
   ];
 
   static String applyMirror(String rawUrl, {required bool preferMirror}) {
@@ -83,7 +83,11 @@ class UpdateService {
   }
 
   static Future<AppUpdateInfo> checkRelease(AppFlavor flavor) async {
-    for (final endpoint in [cfReleasesApi, releasesApi]) {
+    for (final endpoint in [
+      '$cfCustomBase/api/releases',
+      '$cfWorkersBase/api/releases',
+      releasesApi,
+    ]) {
       try {
         final res = await http.get(
           Uri.parse(endpoint),
