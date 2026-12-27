@@ -423,11 +423,7 @@ fun ProfileScreen(
                                     runCatching { AppUpdateManager.checkLatestRelease() }
                                         .onSuccess { info ->
                                             isCheckingUpdate = false
-                                            if (info.hasUpdate) {
-                                                pendingUpdate = info
-                                            } else {
-                                                snackbarHostState.showSnackbar("当前已是最新版本 (v${BuildConfig.VERSION_NAME})")
-                                            }
+                                            pendingUpdate = info
                                         }
                                         .onFailure { e ->
                                             isCheckingUpdate = false
@@ -459,7 +455,7 @@ fun ProfileScreen(
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
                             )
                             Text(
-                                text = if (isCheckingUpdate) "正在从 GitHub 拉取最新版本…" else "当前 v${BuildConfig.VERSION_NAME} · 从 GitHub 拉取版本",
+                                text = if (isCheckingUpdate) "正在从 GitHub 拉取最新版本…" else "当前 v${BuildConfig.VERSION_NAME} · 支持切换原生 / Flutter / RN 版",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

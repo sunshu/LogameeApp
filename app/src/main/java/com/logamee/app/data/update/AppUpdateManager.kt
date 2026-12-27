@@ -18,6 +18,40 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
+enum class AppFlavor(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val branch: String,
+    val tagPrefix: String,
+    val actionsUrl: String
+) {
+    NATIVE(
+        id = "native",
+        label = "原生版",
+        subtitle = "Kotlin + Jetpack Compose",
+        branch = "main",
+        tagPrefix = "v",
+        actionsUrl = "https://github.com/sunshu/LogameeApp/actions/workflows/android-build.yml"
+    ),
+    FLUTTER(
+        id = "flutter",
+        label = "Flutter 版",
+        subtitle = "Flutter 3 + Dart（支持 iOS/Android）",
+        branch = "flutter",
+        tagPrefix = "flutter-v",
+        actionsUrl = "https://github.com/sunshu/LogameeApp/actions/workflows/flutter-build.yml"
+    ),
+    RN_EXPO(
+        id = "rn-expo",
+        label = "RN Expo 版",
+        subtitle = "React Native + Expo（支持 iOS/Android）",
+        branch = "rn-expo",
+        tagPrefix = "rn-v",
+        actionsUrl = "https://github.com/sunshu/LogameeApp/actions/workflows/rn-build.yml"
+    )
+}
+
 @Serializable
 private data class GitHubAssetDto(
     val name: String = "",
@@ -35,6 +69,7 @@ private data class GitHubReleaseDto(
 )
 
 data class AppUpdateInfo(
+    val flavor: AppFlavor = AppFlavor.NATIVE,
     val tagName: String,
     val versionName: String,
     val title: String,
@@ -43,7 +78,8 @@ data class AppUpdateInfo(
     val apkName: String?,
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long,
-    val hasUpdate: Boolean
+    val hasUpdate: Boolean,
+    val isPublishedRelease: Boolean = true
 ) {
     val formattedSize: String
         get() = when {
@@ -57,7 +93,9 @@ object AppUpdateManager {
 
     private const val REPO = "sunshu/LogameeApp"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val RELEASES_LIST_API = "https://api.github.com/repos/$REPO/releases?per_page=20"
     private const val LATEST_RELEASE_WEB = "https://github.com/$REPO/releases/latest"
+    const val ALL_RELEASES_WEB = "https://github.com/$REPO/releases"
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -75,15 +113,25 @@ object AppUpdateManager {
             .build()
     }
 
-    suspend fun checkLatestRelease(currentVersion: String = BuildConfig.VERSION_NAME): AppUpdateInfo =
-        withContext(Dispatchers.IO) {
-            // Try GitHub API first for rich release notes & exact APK size;
-            // fall back to github.com/releases/latest 302 redirect if API is 403 rate-limited (e.g. shared VPN IP).
-            runCatching { fetchViaGitHubApi(currentVersion) }
-                .getOrElse { fetchViaWebRedirect(currentVersion) }
+    suspend fun checkLatestRelease(
+        flavor: AppFlavor = AppFlavor.NATIVE,
+        currentVersion: String = BuildConfig.VERSION_NAME
+    ): AppUpdateInfo = withContext(Dispatchers.IO) {
+        when (flavor) {
+            AppFlavor.NATIVE -> {
+                // Try GitHub API first for rich release notes & exact APK size;
+                // fall back to github.com/releases/latest 302 redirect if API is 403 rate-limited (e.g. shared VPN IP).
+                runCatching { fetchNativeViaGitHubApi(currentVersion) }
+                    .getOrElse { fetchNativeViaWebRedirect(currentVersion) }
+            }
+            AppFlavor.FLUTTER, AppFlavor.RN_EXPO -> {
+                runCatching { fetchCrossPlatformRelease(flavor, currentVersion) }
+                    .getOrElse { buildCiFallbackInfo(flavor) }
+            }
         }
+    }
 
-    private fun fetchViaGitHubApi(currentVersion: String): AppUpdateInfo {
+    private fun fetchNativeViaGitHubApi(currentVersion: String): AppUpdateInfo {
         val request = Request.Builder()
             .url(LATEST_RELEASE_API)
             .header("Accept", "application/vnd.github+json")
@@ -97,13 +145,16 @@ object AppUpdateManager {
             val bodyStr = resp.body?.string().orEmpty()
             val release = NetworkModule.json.decodeFromString<GitHubReleaseDto>(bodyStr)
             val normalizedRemote = normalizeVersion(release.tagName)
-            val apkAsset = release.assets.firstOrNull {
-                it.name.endsWith(".apk", ignoreCase = true)
-            }
+            val apkAsset = release.assets.firstOrNull { asset ->
+                asset.name.endsWith(".apk", ignoreCase = true) &&
+                    !asset.name.contains("flutter", ignoreCase = true) &&
+                    !asset.name.contains("-rn-", ignoreCase = true)
+            } ?: release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
             val cleanNotes = cleanReleaseNotes(release.body.orEmpty())
             val hasUpdate = compareVersions(normalizedRemote, normalizeVersion(currentVersion)) > 0
 
             return AppUpdateInfo(
+                flavor = AppFlavor.NATIVE,
                 tagName = release.tagName.ifBlank { "v$normalizedRemote" },
                 versionName = normalizedRemote,
                 title = release.name?.takeIf { it.isNotBlank() } ?: release.tagName,
@@ -112,12 +163,79 @@ object AppUpdateManager {
                 apkName = apkAsset?.name,
                 apkDownloadUrl = apkAsset?.downloadUrl,
                 apkSizeBytes = apkAsset?.size ?: 0L,
-                hasUpdate = hasUpdate
+                hasUpdate = hasUpdate,
+                isPublishedRelease = true
             )
         }
     }
 
-    private fun fetchViaWebRedirect(currentVersion: String): AppUpdateInfo {
+    private fun fetchCrossPlatformRelease(
+        flavor: AppFlavor,
+        currentVersion: String
+    ): AppUpdateInfo {
+        val request = Request.Builder()
+            .url(RELEASES_LIST_API)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "LogameeApp-Android/$currentVersion")
+            .build()
+
+        client.newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                error("GitHub API HTTP ${resp.code}")
+            }
+            val bodyStr = resp.body?.string().orEmpty()
+            val releases = NetworkModule.json.decodeFromString<List<GitHubReleaseDto>>(bodyStr)
+            val keyword = if (flavor == AppFlavor.FLUTTER) "flutter" else "rn"
+
+            val matched = releases.firstOrNull { r ->
+                r.tagName.startsWith(flavor.tagPrefix, ignoreCase = true) ||
+                    r.assets.any {
+                        it.name.endsWith(".apk", ignoreCase = true) &&
+                            it.name.contains(keyword, ignoreCase = true)
+                    }
+            } ?: return buildCiFallbackInfo(flavor)
+
+            val apkAsset = matched.assets.firstOrNull {
+                it.name.endsWith(".apk", ignoreCase = true) &&
+                    it.name.contains(keyword, ignoreCase = true)
+            } ?: matched.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+
+            val normalizedRemote = normalizeVersion(matched.tagName)
+            val cleanNotes = cleanReleaseNotes(matched.body.orEmpty())
+            return AppUpdateInfo(
+                flavor = flavor,
+                tagName = matched.tagName.ifBlank { "${flavor.tagPrefix}$normalizedRemote" },
+                versionName = normalizedRemote,
+                title = matched.name?.takeIf { it.isNotBlank() } ?: matched.tagName,
+                releaseNotes = cleanNotes.ifBlank { "${flavor.label} (${flavor.subtitle}) 正式构建包。" },
+                releasePageUrl = matched.htmlUrl.ifBlank { flavor.actionsUrl },
+                apkName = apkAsset?.name,
+                apkDownloadUrl = apkAsset?.downloadUrl,
+                apkSizeBytes = apkAsset?.size ?: 0L,
+                hasUpdate = true,
+                isPublishedRelease = true
+            )
+        }
+    }
+
+    private fun buildCiFallbackInfo(flavor: AppFlavor): AppUpdateInfo {
+        return AppUpdateInfo(
+            flavor = flavor,
+            tagName = "${flavor.branch} 分支",
+            versionName = "0.1.0",
+            title = "${flavor.label} CI 构建",
+            releaseNotes = "${flavor.label}（${flavor.subtitle}）暂未发布正式 Release 标签，或当前网络无法直连 GitHub API。\n\n" +
+                "点击下方按钮可前往 GitHub Actions 下载最新自动构建的 Android APK 与 iOS IPA 产物。",
+            releasePageUrl = flavor.actionsUrl,
+            apkName = null,
+            apkDownloadUrl = null,
+            apkSizeBytes = 0L,
+            hasUpdate = false,
+            isPublishedRelease = false
+        )
+    }
+
+    private fun fetchNativeViaWebRedirect(currentVersion: String): AppUpdateInfo {
         val request = Request.Builder()
             .url(LATEST_RELEASE_WEB)
             .head()
@@ -137,6 +255,7 @@ object AppUpdateManager {
             val hasUpdate = compareVersions(normalizedRemote, normalizeVersion(currentVersion)) > 0
 
             return AppUpdateInfo(
+                flavor = AppFlavor.NATIVE,
                 tagName = tag,
                 versionName = normalizedRemote,
                 title = tag,
@@ -145,7 +264,8 @@ object AppUpdateManager {
                 apkName = apkName,
                 apkDownloadUrl = downloadUrl,
                 apkSizeBytes = 0L,
-                hasUpdate = hasUpdate
+                hasUpdate = hasUpdate,
+                isPublishedRelease = true
             )
         }
     }
@@ -240,7 +360,12 @@ object AppUpdateManager {
     }
 
     internal fun normalizeVersion(raw: String): String =
-        raw.trim().removePrefix("v").removePrefix("V").substringBefore("-")
+        raw.trim()
+            .removePrefix("flutter-")
+            .removePrefix("rn-")
+            .removePrefix("v")
+            .removePrefix("V")
+            .substringBefore("-")
 
     internal fun compareVersions(remote: String, local: String): Int {
         val rParts = remote.split(".").map { it.toIntOrNull() ?: 0 }
