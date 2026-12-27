@@ -37,15 +37,15 @@ enum class AudiobookVoice(
 
 object EdgeTtsSynthesizer {
     private const val TRUSTED_CLIENT_TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
-    private const val CHROMIUM_FULL_VERSION = "130.0.2849.68"
+    private const val CHROMIUM_FULL_VERSION = "143.0.3650.75"
     private const val SEC_MS_GEC_VERSION = "1-$CHROMIUM_FULL_VERSION"
     private const val WIN_EPOCH_OFFSET_SECONDS = 11644473600L
 
     private val wsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(8, TimeUnit.SECONDS)
             .build()
     }
 
@@ -62,6 +62,7 @@ object EdgeTtsSynthesizer {
         val rateStr = if (ratePercent >= 0) "+$ratePercent%" else "$ratePercent%"
 
         val reqId = UUID.randomUUID().toString().replace("-", "")
+        val muid = UUID.randomUUID().toString().replace("-", "").uppercase(Locale.US)
         val secMsGec = generateSecMsGec()
         val url = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1" +
             "?TrustedClientToken=$TRUSTED_CLIENT_TOKEN" +
@@ -74,9 +75,10 @@ object EdgeTtsSynthesizer {
             .header("Pragma", "no-cache")
             .header("Cache-Control", "no-cache")
             .header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
+            .header("Cookie", "muid=$muid;")
             .header(
                 "User-Agent",
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0"
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0"
             )
             .build()
 

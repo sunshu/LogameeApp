@@ -53,10 +53,12 @@ object AudiobookController {
     private var playJob: Job? = null
     private var prefetchJob: Job? = null
     private var sleepJob: Job? = null
+    private var edgeFallbackActive = false
     private val prefetchedFiles = ConcurrentHashMap<String, File>()
 
     fun start(context: Context, title: String, rawParagraphs: List<String>) {
         appContext = context.applicationContext
+        edgeFallbackActive = false
         val segments = splitIntoSpeakableSegments(rawParagraphs)
         if (segments.isEmpty()) {
             _state.update {
@@ -149,8 +151,8 @@ object AudiobookController {
     }
 
     fun setVoice(voice: AudiobookVoice) {
-        if (_state.value.voice == voice) return
         val wasPlaying = _state.value.isPlaying
+        edgeFallbackActive = false
         clearAudioCache()
         _state.update { it.copy(voice = voice, activeEngineLabel = voice.shortLabel, statusHint = null) }
         if (wasPlaying) {
@@ -178,6 +180,7 @@ object AudiobookController {
     fun stopAndClose() {
         sleepJob?.cancel()
         sleepJob = null
+        edgeFallbackActive = false
         stopPlaybackOnly()
         clearAudioCache()
         appContext?.let { AudiobookForegroundService.stop(it) }
@@ -213,7 +216,7 @@ object AudiobookController {
         playJob?.cancel()
         playJob = scope.launch {
             val edgeVoice = cur.voice.edgeVoiceName
-            if (cur.voice.isNeural && edgeVoice != null) {
+            if (cur.voice.isNeural && edgeVoice != null && !edgeFallbackActive) {
                 val cacheKey = "${cur.currentIndex}_${edgeVoice}_${cur.speed}"
                 val cachedFile = prefetchedFiles[cacheKey]?.takeIf { it.exists() && it.length() > 128 }
                 val mp3Result = if (cachedFile != null) {
@@ -237,17 +240,17 @@ object AudiobookController {
                     playMp3File(file)
                     prefetchNext(ctx, cur.currentIndex + 1, edgeVoice, cur.speed)
                 }.onFailure {
-                    // Seamless automatic fallback to offline system TTS!
+                    edgeFallbackActive = true
                     _state.update {
                         it.copy(
-                            activeEngineLabel = "系统离线兜底",
-                            statusHint = "网络语音暂不可用，已自动切换系统离线语音"
+                            activeEngineLabel = "系统离线语音",
+                            statusHint = null
                         )
                     }
                     speakWithSystemTts(ctx, text, cur.speed)
                 }
             } else {
-                _state.update { it.copy(activeEngineLabel = "系统离线") }
+                _state.update { it.copy(activeEngineLabel = "系统离线语音") }
                 speakWithSystemTts(ctx, text, cur.speed)
             }
         }
