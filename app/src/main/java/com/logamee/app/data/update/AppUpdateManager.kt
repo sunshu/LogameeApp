@@ -92,17 +92,17 @@ data class AppUpdateInfo(
 object AppUpdateManager {
 
     private const val REPO = "sunshu/LogameeApp"
-    private const val CF_MIRROR_BASE = "https://logame-dl.sunshuformate.workers.dev"
-    private const val CF_RELEASES_API = "$CF_MIRROR_BASE/api/releases"
+    private const val CF_CUSTOM_BASE = "https://logame-dl.danbaokid.com"
+    private const val CF_WORKERS_BASE = "https://logame-dl.sunshuformate.workers.dev"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val RELEASES_LIST_API = "https://api.github.com/repos/$REPO/releases?per_page=20"
     private const val LATEST_RELEASE_WEB = "https://github.com/$REPO/releases/latest"
     const val ALL_RELEASES_WEB = "https://github.com/$REPO/releases"
 
     private val MIRROR_PREFIXES = listOf(
-        "$CF_MIRROR_BASE/",
-        "https://ghfast.top/",
-        "https://gh-proxy.com/"
+        "$CF_CUSTOM_BASE/",
+        "$CF_WORKERS_BASE/",
+        "https://ghfast.top/"
     )
 
     fun buildDownloadCandidates(rawUrl: String, preferMirror: Boolean): List<String> {
@@ -137,8 +137,9 @@ object AppUpdateManager {
         flavor: AppFlavor = AppFlavor.NATIVE,
         currentVersion: String = BuildConfig.VERSION_NAME
     ): AppUpdateInfo = withContext(Dispatchers.IO) {
-        // 1. Prefer dedicated Cloudflare Worker edge-cached releases API (fast, no 403/443)
-        runCatching { fetchFlavorFromReleasesEndpoint(CF_RELEASES_API, flavor, currentVersion) }
+        // 1. Prefer dedicated Cloudflare custom domain, then workers.dev, then GitHub API
+        runCatching { fetchFlavorFromReleasesEndpoint("$CF_CUSTOM_BASE/api/releases", flavor, currentVersion) }
+            .recoverCatching { fetchFlavorFromReleasesEndpoint("$CF_WORKERS_BASE/api/releases", flavor, currentVersion) }
             .getOrElse {
                 when (flavor) {
                     AppFlavor.NATIVE -> {
