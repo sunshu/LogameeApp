@@ -193,7 +193,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                         children: [
                           Text(
                             _preferMirror
-                                ? '下载通道：国内加速镜像优先（防 443 超时）'
+                                ? '下载通道：Cloudflare 专属加速（防 443/404）'
                                 : '下载通道：GitHub 直连',
                             style: const TextStyle(
                               fontSize: 12,

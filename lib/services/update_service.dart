@@ -63,14 +63,16 @@ class AppUpdateInfo {
 class UpdateService {
   static const String currentVersion = '0.1.0';
   static const String repo = 'sunshu/LogameeApp';
+  static const String cfMirrorBase = 'https://logame-dl.sunshuformate.workers.dev';
+  static const String cfReleasesApi = '$cfMirrorBase/api/releases';
   static const String releasesApi =
       'https://api.github.com/repos/$repo/releases?per_page=20';
   static const String allReleasesWeb = 'https://github.com/$repo/releases';
 
   static const List<String> mirrorPrefixes = [
+    '$cfMirrorBase/',
     'https://ghfast.top/',
     'https://gh-proxy.com/',
-    'https://ghproxy.net/',
   ];
 
   static String applyMirror(String rawUrl, {required bool preferMirror}) {
@@ -81,25 +83,27 @@ class UpdateService {
   }
 
   static Future<AppUpdateInfo> checkRelease(AppFlavor flavor) async {
-    try {
-      final res = await http.get(
-        Uri.parse(releasesApi),
-        headers: const {
-          'Accept': 'application/vnd.github+json',
-          'User-Agent': 'LogameeApp-Flutter/$currentVersion',
-        },
-      ).timeout(const Duration(seconds: 12));
+    for (final endpoint in [cfReleasesApi, releasesApi]) {
+      try {
+        final res = await http.get(
+          Uri.parse(endpoint),
+          headers: const {
+            'Accept': 'application/vnd.github+json',
+            'User-Agent': 'LogameeApp-Flutter/$currentVersion',
+          },
+        ).timeout(const Duration(seconds: 12));
 
-      if (res.statusCode == 200) {
-        final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
-        final releases = list.whereType<Map<String, dynamic>>().toList();
-        final matched = _matchRelease(releases, flavor);
-        if (matched != null) {
-          return _parseRelease(matched, flavor);
+        if (res.statusCode == 200) {
+          final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
+          final releases = list.whereType<Map<String, dynamic>>().toList();
+          final matched = _matchRelease(releases, flavor);
+          if (matched != null) {
+            return _parseRelease(matched, flavor);
+          }
         }
+      } catch (_) {
+        // Try next endpoint
       }
-    } catch (_) {
-      // Fallback below
     }
 
     return AppUpdateInfo(
