@@ -25,6 +25,9 @@ object NetworkModule {
         coerceInputValues = true
     }
 
+    private val _sessionExpiredEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val sessionExpiredFlow: kotlinx.coroutines.flow.SharedFlow<Unit> = _sessionExpiredEvents
+
     fun createApi(context: Context, tokenStore: TokenStore): LogameeApi {
         val httpCacheDir = File(context.cacheDir, "http_cache")
         val httpCache = Cache(httpCacheDir, 30L * 1024L * 1024L) // 30 MB HTTP cache
@@ -42,7 +45,14 @@ object NetworkModule {
             if (!token.isNullOrBlank() && original.header("Authorization") == null) {
                 builder.header("Authorization", "Bearer $token")
             }
-            chain.proceed(builder.build())
+            val response = chain.proceed(builder.build())
+            if (response.code == 401 &&
+                !token.isNullOrBlank() &&
+                !original.url.encodedPath.endsWith("/auth/login")
+            ) {
+                _sessionExpiredEvents.tryEmit(Unit)
+            }
+            response
         }
 
         val clientBuilder = OkHttpClient.Builder()

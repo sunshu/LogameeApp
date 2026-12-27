@@ -94,6 +94,7 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     var startDestination by remember { mutableStateOf("login") }
     var pendingLessonTitle by remember { mutableStateOf("教材阅读") }
     var startupUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showSessionExpiredDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         repository.init()
@@ -106,6 +107,16 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     }
 
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        NetworkModule.sessionExpiredFlow.collect {
+            if (!showSessionExpiredDialog) {
+                repository.clearSessionOnly()
+                com.logamee.app.audio.AudiobookController.stopAndClose()
+                showSessionExpiredDialog = true
+            }
+        }
+    }
 
     LaunchedEffect(isInitialized) {
         if (isInitialized) {
@@ -139,6 +150,34 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     }
 
     val navController = rememberNavController()
+
+    if (showSessionExpiredDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            title = {
+                Text(
+                    text = "登录状态已失效",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Text("当前登录凭证已失效（401），请重新登录以继续使用。")
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        showSessionExpiredDialog = false
+                        navController.navigate("login") {
+                            popUpTo(0) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                ) {
+                    Text("重新登录")
+                }
+            }
+        )
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = MainTab.entries.any { it.route == currentRoute }

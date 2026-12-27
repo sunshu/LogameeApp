@@ -90,6 +90,11 @@ class LogameeRepository(
         webAuthSyncedInSession = false
     }
 
+    suspend fun clearSessionOnly() {
+        tokenStore.clear()
+        webAuthSyncedInSession = false
+    }
+
     suspend fun getCacheSizeLabel(): String {
         val bytes = cacheStore.totalCacheBytes(context.cacheDir)
         return when {
