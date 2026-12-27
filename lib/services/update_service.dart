@@ -72,7 +72,6 @@ class UpdateService {
   static const List<String> mirrorPrefixes = [
     '$cfCustomBase/',
     '$cfWorkersBase/',
-    'https://ghfast.top/',
   ];
 
   static String applyMirror(String rawUrl, {required bool preferMirror}) {
