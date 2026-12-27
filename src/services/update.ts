@@ -61,13 +61,15 @@ interface GitHubRelease {
 }
 
 export const ALL_RELEASES_WEB = 'https://github.com/sunshu/LogameeApp/releases';
+const CF_MIRROR_BASE = 'https://logame-dl.danbaokid.com';
+const CF_RELEASES_API = `${CF_MIRROR_BASE}/api/releases`;
 const RELEASES_API =
   'https://api.github.com/repos/sunshu/LogameeApp/releases?per_page=20';
 
 const MIRROR_PREFIXES = [
+  `${CF_MIRROR_BASE}/`,
+  'https://logame-dl.sunshuformate.workers.dev/',
   'https://ghfast.top/',
-  'https://gh-proxy.com/',
-  'https://ghproxy.net/',
 ];
 
 export function applyMirrorUrl(rawUrl: string, preferMirror: boolean): string {
@@ -80,14 +82,15 @@ export function applyMirrorUrl(rawUrl: string, preferMirror: boolean): string {
 export async function checkFlavorRelease(
   flavor: AppFlavor
 ): Promise<AppUpdateInfo> {
-  try {
-    const res = await fetch(RELEASES_API, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'LogameeApp-RN/0.1.0',
-      },
-    });
-    if (res.ok) {
+  for (const endpoint of [CF_RELEASES_API, RELEASES_API]) {
+    try {
+      const res = await fetch(endpoint, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'LogameeApp-RN/0.1.0',
+        },
+      });
+      if (!res.ok) continue;
       const releases = (await res.json()) as GitHubRelease[];
       const matched = releases.find((r) => {
         const tag = (r.tag_name || '').toLowerCase();
@@ -149,9 +152,9 @@ export async function checkFlavorRelease(
           isPublishedRelease: true,
         };
       }
+    } catch {
+      // Try next endpoint
     }
-  } catch {
-    // Fallback below
   }
 
   return {
