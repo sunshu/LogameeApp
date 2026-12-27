@@ -3,7 +3,12 @@ name: RN Expo Build (Android APK & iOS IPA)
 on:
   push:
     branches: [rn-expo]
+    tags:
+      - 'rn-v*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   typecheck:
@@ -36,25 +41,8 @@ jobs:
         run: npm ci || npm install
       - name: Prebuild Android native project
         run: npx expo prebuild --platform android --clean --no-install
-      - name: Configure release keystore (if secrets exist)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
-            echo "HAS_KEYSTORE=true" >> $GITHUB_ENV
-          else
-            echo "HAS_KEYSTORE=false" >> $GITHUB_ENV
-          fi
       - name: Build APK
         working-directory: android
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
@@ -114,3 +102,25 @@ jobs:
         with:
           name: LogameeApp-rn-ios-unsigned-ipa
           path: dist/*.ipa
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-android, build-ios]
+    if: always() && startsWith(github.ref, 'refs/tags/rn-v') && needs.build-android.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: LogameeApp-rn-*
+          merge-multiple: true
+          path: release-assets
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: "逻辑帧 RN Expo 版 ${{ github.ref_name }}"
+          body: |
+            ### 逻辑帧 React Native (Expo) 跨平台版本（${{ github.ref_name }}）
+
+            - **Android**：下载 `.apk` 直接安装（独立包名 `com.logamee.app.rn`，可与原生版及 Flutter 版共存）
+            - **iOS**：下载 `-ios-unsigned.ipa` 通过 AltStore / SideStore / Sideloadly / 爱思助手自签安装，或使用 Expo Go 扫码直连体验
+            - 支持在「我的 -> 检查版本更新」中切换原生 / Flutter / RN Expo 实现，并内置国内加速镜像下载通道
+          files: release-assets/*

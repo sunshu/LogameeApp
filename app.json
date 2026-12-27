@@ -14,14 +14,17 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.logamee.app"
+      "bundleIdentifier": "com.logamee.app.rn"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/logo.png",
         "backgroundColor": "#FFFFFF"
       },
-      "package": "com.logamee.app"
-    }
+      "package": "com.logamee.app.rn"
+    },
+    "plugins": [
+      "expo-font"
+    ]
   }
 }

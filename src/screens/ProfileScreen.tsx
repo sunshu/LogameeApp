@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { UpdateModal } from '../components/UpdateModal';
 import { useAuth } from '../context/AuthContext';
 import { clearAllApiCache, getReadingLaterList } from '../services/storage';
 import { BASE_WEB_URL, Colors } from '../theme/colors';
@@ -27,6 +28,7 @@ export const ProfileScreen: React.FC = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user, isLoggedIn, signOut } = useAuth();
   const [bookmarks, setBookmarks] = useState<ReadingLaterItem[]>([]);
+  const [showUpdate, setShowUpdate] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -48,6 +50,7 @@ export const ProfileScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <UpdateModal visible={showUpdate} onClose={() => setShowUpdate(false)} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <View style={styles.avatar}>
@@ -95,6 +98,26 @@ export const ProfileScreen: React.FC = () => {
               color={Colors.brandBlue}
             />
             <Text style={styles.menuText}>清理本地缓存</Text>
+            <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => setShowUpdate(true)}
+          >
+            <Ionicons
+              name="cloud-download-outline"
+              size={20}
+              color={Colors.brandBlue}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuText}>检查版本更新</Text>
+              <Text style={{ fontSize: 12, color: Colors.muted, marginTop: 2 }}>
+                支持切换原生 / Flutter / RN 版 · 镜像加速
+              </Text>
+            </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
           </TouchableOpacity>
 
