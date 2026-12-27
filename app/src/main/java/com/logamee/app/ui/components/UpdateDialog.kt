@@ -88,6 +88,8 @@ fun UpdateDialog(
     var downloadedApk by remember { mutableStateOf<File?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+    var preferMirror by remember { mutableStateOf(true) }
+    var activeChannel by remember { mutableStateOf("") }
 
     val activeInfo = cachedInfoByFlavor[selectedFlavor]
 
@@ -352,7 +354,7 @@ fun UpdateDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "正在下载安装包…",
+                                text = if (activeChannel.isNotBlank()) "正在下载（$activeChannel）…" else "正在下载安装包…",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -382,11 +384,35 @@ fun UpdateDialog(
                         )
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     val canDirectDownload = activeInfo != null && !activeInfo.apkDownloadUrl.isNullOrBlank()
                     val isNativeUpToDate = selectedFlavor == AppFlavor.NATIVE &&
                         activeInfo != null && !activeInfo.hasUpdate
+
+                    if (canDirectDownload) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = !isDownloading) { preferMirror = !preferMirror }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (preferMirror) "下载通道：国内加速镜像优先（防 443 超时）" else "下载通道：GitHub 直连优先（失败自动切镜像）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "切换",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
 
                     Button(
                         enabled = !isFetchingFlavor && activeInfo != null,
@@ -407,7 +433,7 @@ fun UpdateDialog(
                             if (isDownloading) {
                                 cancelDownload()
                                 isError = false
-                                statusMessage = "已取消下载，可切换浏览器下载"
+                                statusMessage = "已取消下载，可切换下载通道或浏览器下载"
                                 return@Button
                             }
 
@@ -429,10 +455,16 @@ fun UpdateDialog(
                             isDownloading = true
                             isError = false
                             statusMessage = null
+                            activeChannel = if (preferMirror) "国内加速镜像" else "GitHub 直连"
                             progress = 0f
                             downloadJob = scope.launch {
                                 runCatching {
-                                    AppUpdateManager.downloadApk(context, targetInfo) { p ->
+                                    AppUpdateManager.downloadApk(
+                                        context = context,
+                                        updateInfo = targetInfo,
+                                        preferMirror = preferMirror,
+                                        onChannelChanged = { ch -> activeChannel = ch }
+                                    ) { p ->
                                         progress = p
                                     }
                                 }.onSuccess { file ->
@@ -451,7 +483,7 @@ fun UpdateDialog(
                                     downloadJob = null
                                     if (e !is CancellationException) {
                                         isError = true
-                                        statusMessage = "下载失败：${e.message ?: "网络较慢，建议点击下方浏览器下载"}"
+                                        statusMessage = "下载失败：${e.message ?: "网络异常，建议点击下方浏览器下载"}"
                                     }
                                 }
                             }
@@ -481,12 +513,17 @@ fun UpdateDialog(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         onClick = {
                             cancelDownload()
-                            val url = if (canDirectDownload) {
+                            val rawUrl = if (canDirectDownload) {
                                 activeInfo?.apkDownloadUrl ?: activeInfo?.releasePageUrl
                             } else {
                                 AppUpdateManager.ALL_RELEASES_WEB
                             } ?: AppUpdateManager.ALL_RELEASES_WEB
-                            AppUpdateManager.openInBrowser(context, url)
+                            val targetUrl = if (canDirectDownload) {
+                                AppUpdateManager.getPreferredBrowserUrl(rawUrl, preferMirror)
+                            } else {
+                                rawUrl
+                            }
+                            AppUpdateManager.openInBrowser(context, targetUrl)
                         }
                     ) {
                         Icon(
@@ -496,7 +533,11 @@ fun UpdateDialog(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (canDirectDownload) "浏览器直接下载" else "查看 GitHub 全部版本",
+                            text = if (canDirectDownload) {
+                                if (preferMirror) "浏览器镜像加速下载" else "浏览器直接下载"
+                            } else {
+                                "查看 GitHub 全部版本"
+                            },
                             style = MaterialTheme.typography.labelLarge
                         )
                     }

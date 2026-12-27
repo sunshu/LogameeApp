@@ -97,6 +97,24 @@ object AppUpdateManager {
     private const val LATEST_RELEASE_WEB = "https://github.com/$REPO/releases/latest"
     const val ALL_RELEASES_WEB = "https://github.com/$REPO/releases"
 
+    private val MIRROR_PREFIXES = listOf(
+        "https://ghfast.top/",
+        "https://gh-proxy.com/",
+        "https://ghproxy.net/"
+    )
+
+    fun buildDownloadCandidates(rawUrl: String, preferMirror: Boolean): List<String> {
+        val mirrors = MIRROR_PREFIXES.map { prefix -> "$prefix$rawUrl" }
+        return if (preferMirror) mirrors + rawUrl else listOf(rawUrl) + mirrors
+    }
+
+    fun getPreferredBrowserUrl(rawUrl: String, preferMirror: Boolean): String =
+        if (preferMirror && rawUrl.startsWith("https://github.com/")) {
+            "${MIRROR_PREFIXES.first()}$rawUrl"
+        } else {
+            rawUrl
+        }
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -120,7 +138,7 @@ object AppUpdateManager {
         when (flavor) {
             AppFlavor.NATIVE -> {
                 // Try GitHub API first for rich release notes & exact APK size;
-                // fall back to github.com/releases/latest 302 redirect if API is 403 rate-limited (e.g. shared VPN IP).
+                // fall back to github.com/releases/latest 302 redirect if API is 403/443 blocked.
                 runCatching { fetchNativeViaGitHubApi(currentVersion) }
                     .getOrElse { fetchNativeViaWebRedirect(currentVersion) }
             }
@@ -273,9 +291,11 @@ object AppUpdateManager {
     suspend fun downloadApk(
         context: Context,
         updateInfo: AppUpdateInfo,
+        preferMirror: Boolean = false,
+        onChannelChanged: (String) -> Unit = {},
         onProgress: (Float) -> Unit
     ): File = withContext(Dispatchers.IO) {
-        val url = updateInfo.apkDownloadUrl ?: error("该版本未附带 APK 下载文件")
+        val rawUrl = updateInfo.apkDownloadUrl ?: error("该版本未附带 APK 下载文件")
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         updatesDir.listFiles()?.forEach { it.delete() }
 
@@ -283,47 +303,64 @@ object AppUpdateManager {
             ?: "LogameeApp-${updateInfo.tagName}-release.apk"
         val outFile = File(updatesDir, fileName)
 
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "LogameeApp-Android/${BuildConfig.VERSION_NAME}")
-            .build()
+        val candidates = buildDownloadCandidates(rawUrl, preferMirror)
+        var lastError: Throwable? = null
 
-        val call = client.newCall(request)
-        try {
-            call.execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    error("下载失败 (HTTP ${resp.code})")
-                }
-                val body = resp.body ?: error("响应体为空")
-                val total = body.contentLength().takeIf { it > 0L } ?: updateInfo.apkSizeBytes
-                body.byteStream().use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
-                        var downloaded = 0L
-                        var read: Int
-                        while (input.read(buffer).also { read = it } != -1) {
-                            if (!kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.isActive) {
-                                call.cancel()
-                                outFile.delete()
-                                throw kotlinx.coroutines.CancellationException("已取消下载")
+        for ((index, candidateUrl) in candidates.withIndex()) {
+            val channelLabel = if (candidateUrl == rawUrl) {
+                "GitHub 直连"
+            } else {
+                "国内加速镜像 ${index + 1}"
+            }
+            onChannelChanged(channelLabel)
+
+            val request = Request.Builder()
+                .url(candidateUrl)
+                .header("User-Agent", "LogameeApp-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+
+            val call = client.newCall(request)
+            try {
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        error("HTTP ${resp.code}")
+                    }
+                    val body = resp.body ?: error("响应体为空")
+                    val total = body.contentLength().takeIf { it > 0L } ?: updateInfo.apkSizeBytes
+                    body.byteStream().use { input ->
+                        FileOutputStream(outFile).use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var downloaded = 0L
+                            var read: Int
+                            while (input.read(buffer).also { read = it } != -1) {
+                                if (!kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.isActive) {
+                                    call.cancel()
+                                    outFile.delete()
+                                    throw kotlinx.coroutines.CancellationException("已取消下载")
+                                }
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                if (total > 0L) {
+                                    onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                                }
                             }
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            if (total > 0L) {
-                                onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
-                            }
+                            output.flush()
                         }
-                        output.flush()
                     }
                 }
+                onProgress(1f)
+                return@withContext outFile
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                call.cancel()
+                outFile.delete()
+                throw e
+            } catch (e: Throwable) {
+                outFile.delete()
+                lastError = e
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            call.cancel()
-            outFile.delete()
-            throw e
         }
-        onProgress(1f)
-        outFile
+
+        throw lastError ?: IllegalStateException("所有下载线路均失败，请尝试切换加速镜像或浏览器下载")
     }
 
     fun installApk(context: Context, apkFile: File): Boolean {
