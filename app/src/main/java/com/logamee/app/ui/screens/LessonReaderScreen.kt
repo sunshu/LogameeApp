@@ -433,6 +433,39 @@ fun LessonReaderScreen(
 
     val audiobookState by com.logamee.app.audio.AudiobookController.state.collectAsState()
 
+    androidx.compose.runtime.LaunchedEffect(
+        audiobookState.currentDomIndex,
+        audiobookState.autoScroll,
+        audiobookState.isPlaying,
+        audiobookState.sourceUrl
+    ) {
+        val domIdx = audiobookState.currentDomIndex
+        if (domIdx != null &&
+            audiobookState.autoScroll &&
+            audiobookState.isPlaying &&
+            audiobookState.sourceUrl == targetUrl
+        ) {
+            val scrollJs = """
+                (function() {
+                  var prev = document.querySelectorAll('.lf-tts-active');
+                  for (var i = 0; i < prev.length; i++) {
+                    prev[i].classList.remove('lf-tts-active');
+                    prev[i].style.backgroundColor = '';
+                    prev[i].style.borderRadius = '';
+                  }
+                  var el = document.querySelector('[data-lf-tts-idx="$domIdx"]');
+                  if (el) {
+                    el.classList.add('lf-tts-active');
+                    el.style.backgroundColor = 'rgba(38, 71, 131, 0.10)';
+                    el.style.borderRadius = '6px';
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
+                })();
+            """.trimIndent()
+            webViewRef?.evaluateJavascript(scrollJs, null)
+        }
+    }
+
     fun startWebViewAudiobook() {
         val wv = webViewRef ?: return
         val js = """
@@ -440,12 +473,15 @@ fun LessonReaderScreen(
               var root = document.querySelector('.typora-content, .markdown-body, .jinxiu-markdown, article, main') || document.body;
               var nodes = root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote');
               var out = [];
+              var idx = 0;
               for (var i = 0; i < nodes.length; i++) {
                 var el = nodes[i];
                 if (el.closest('pre, code, table, nav, button, header, footer, aside')) continue;
                 var txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
                 if (txt.length >= 2 && txt !== '阅读中') {
+                  el.setAttribute('data-lf-tts-idx', String(idx));
                   out.push(txt);
+                  idx++;
                 }
               }
               return JSON.stringify(out);
@@ -457,10 +493,14 @@ fun LessonReaderScreen(
                 val arr = org.json.JSONArray(unquoted)
                 List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
             }.getOrDefault(emptyList())
+            val encodedUrl = android.net.Uri.encode(targetUrl)
+            val encodedTitle = android.net.Uri.encode(pageTitle)
             com.logamee.app.audio.AudiobookController.start(
                 context = context,
                 title = pageTitle,
-                rawParagraphs = parsed
+                rawParagraphs = parsed,
+                sourceRoute = "reader?url=$encodedUrl&title=$encodedTitle",
+                sourceUrl = targetUrl
             )
         }
     }

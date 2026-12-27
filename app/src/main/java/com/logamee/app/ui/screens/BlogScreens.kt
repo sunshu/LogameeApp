@@ -286,10 +286,13 @@ fun BlogDetailScreen(
                             IconButton(onClick = {
                                 val paragraphs = com.logamee.app.audio.AudiobookController
                                     .extractParagraphsFromMarkdown(bodyMd)
+                                val encodedSlug = android.net.Uri.encode(slug)
+                                val encodedTitle = android.net.Uri.encode(detail?.title ?: initialTitle)
                                 com.logamee.app.audio.AudiobookController.start(
                                     context = context,
                                     title = detail?.title ?: initialTitle,
-                                    rawParagraphs = paragraphs
+                                    rawParagraphs = paragraphs,
+                                    sourceRoute = "blog_detail?slug=$encodedSlug&title=$encodedTitle"
                                 )
                             }) {
                                 Icon(

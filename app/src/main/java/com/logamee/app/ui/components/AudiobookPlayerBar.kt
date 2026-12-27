@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -37,11 +38,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,14 +61,25 @@ import androidx.compose.ui.unit.dp
 import com.logamee.app.audio.AudiobookController
 import com.logamee.app.audio.AudiobookVoice
 import com.logamee.app.ui.theme.LogicBlue
+import kotlin.math.roundToInt
 
 @Composable
 fun AudiobookPlayerBar(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenSource: ((String) -> Unit)? = null
 ) {
     val state by AudiobookController.state.collectAsState()
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
+
+    var isDraggingSlider by remember { mutableStateOf(false) }
+    var sliderPos by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(state.currentIndex, state.paragraphs.size) {
+        if (!isDraggingSlider) {
+            sliderPos = state.currentIndex.toFloat()
+        }
+    }
 
     AnimatedVisibility(
         visible = state.isVisible,
@@ -86,7 +102,14 @@ fun AudiobookPlayerBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { expanded = !expanded }
+                        .clickable {
+                            val route = state.sourceRoute
+                            if (!route.isNullOrBlank() && onOpenSource != null) {
+                                onOpenSource(route)
+                            } else {
+                                expanded = !expanded
+                            }
+                        }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -196,7 +219,7 @@ fun AudiobookPlayerBar(
                     }
                 }
 
-                // Expandable controls: Voice, Speed, Sleep Timer, Prev/Next
+                // Expandable controls: Seek Slider, Auto-Scroll, Jump to Source, Voice, Speed, Sleep Timer
                 AnimatedVisibility(visible = expanded) {
                     Column(
                         modifier = Modifier
@@ -206,7 +229,7 @@ fun AudiobookPlayerBar(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         Spacer(Modifier.height(10.dp))
 
-                        // Current full paragraph preview
+                        // Current full paragraph preview + Jump back to page button
                         if (state.currentText.isNotBlank()) {
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -222,63 +245,103 @@ fun AudiobookPlayerBar(
                                     modifier = Modifier.padding(10.dp)
                                 )
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(8.dp))
                         }
 
-                        // Prev / Play / Next centered row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { AudiobookController.previous(context) }) {
-                                Icon(Icons.Default.SkipPrevious, contentDescription = "上一段")
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Surface(
-                                color = LogicBlue,
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .clickable { AudiobookController.togglePlayPause(context) }
+                        // Draggable progress slider
+                        if (state.paragraphs.size > 1) {
+                            val maxIdx = (state.paragraphs.size - 1).coerceAtLeast(1)
+                            val displayIdx = if (isDraggingSlider) sliderPos.roundToInt() else state.currentIndex
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (state.isPlaying) "暂停" else "播放",
-                                        tint = Color.White
-                                    )
+                                Text(
+                                    text = "拖动进度：第 ${displayIdx + 1} / ${state.paragraphs.size} 段",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val route = state.sourceRoute
+                                if (!route.isNullOrBlank() && onOpenSource != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onOpenSource(route) }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.OpenInNew,
+                                            contentDescription = null,
+                                            tint = LogicBlue,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "进入原文页",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = LogicBlue
+                                        )
+                                    }
                                 }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            IconButton(onClick = { AudiobookController.next(context) }) {
-                                Icon(Icons.Default.SkipNext, contentDescription = "下一段")
-                            }
+                            Slider(
+                                value = sliderPos.coerceIn(0f, maxIdx.toFloat()),
+                                onValueChange = { v ->
+                                    isDraggingSlider = true
+                                    sliderPos = v
+                                },
+                                onValueChangeFinished = {
+                                    isDraggingSlider = false
+                                    AudiobookController.seekTo(sliderPos.roundToInt(), context)
+                                },
+                                valueRange = 0f..maxIdx.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = LogicBlue,
+                                    activeTrackColor = LogicBlue
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp)
+                            )
                         }
 
-                        Spacer(Modifier.height(10.dp))
-
-                        // Voice chips
-                        Text(
-                            text = "朗读主播（断网自动切系统离线）",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(6.dp))
+                        // Prev / Play / Next + Auto-scroll toggle row
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AudiobookVoice.entries.forEach { voice ->
-                                val selected = state.voice == voice
-                                ChoiceChipPill(
-                                    text = voice.label,
-                                    selected = selected,
-                                    onClick = { AudiobookController.setVoice(voice) }
-                                )
+                            ChoiceChipPill(
+                                text = if (state.autoScroll) "页面跟随滚动：开" else "页面跟随滚动：关",
+                                selected = state.autoScroll,
+                                onClick = { AudiobookController.setAutoScroll(!state.autoScroll) }
+                            )
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { AudiobookController.previous(context) }) {
+                                    Icon(Icons.Default.SkipPrevious, contentDescription = "上一段")
+                                }
+                                Surface(
+                                    color = LogicBlue,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .clickable { AudiobookController.togglePlayPause(context) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = if (state.isPlaying) "暂停" else "播放",
+                                            tint = Color.White
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = { AudiobookController.next(context) }) {
+                                    Icon(Icons.Default.SkipNext, contentDescription = "下一段")
+                                }
                             }
                         }
 

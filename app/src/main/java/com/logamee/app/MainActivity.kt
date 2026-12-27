@@ -468,7 +468,12 @@ private fun LogameeRootApp(repository: LogameeRepository) {
             }
 
             com.logamee.app.ui.components.AudiobookPlayerBar(
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onOpenSource = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
     }

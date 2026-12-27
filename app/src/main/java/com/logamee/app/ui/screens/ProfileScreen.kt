@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -44,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,14 +62,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.logamee.app.BuildConfig
+import com.logamee.app.audio.AudiobookController
 import com.logamee.app.data.model.UserProfileDto
 import com.logamee.app.data.repository.LogameeRepository
 import com.logamee.app.data.update.AppUpdateInfo
 import com.logamee.app.data.update.AppUpdateManager
+import com.logamee.app.ui.components.TtsSettingsDialog
 import com.logamee.app.ui.components.UpdateDialog
 import com.logamee.app.ui.theme.LogicBlue
 import com.logamee.app.ui.theme.LogicBlueDeep
 import kotlinx.coroutines.launch
+
+private val MOTIVATIONAL_QUOTES = listOf(
+    "行而不辍，未来可期。",
+    "把复杂问题拆小，每天推进一点点。",
+    "代码写的是逻辑，沉淀的是思维。",
+    "慢一点没关系，只要方向是对的。",
+    "保持好奇，持续精进。",
+    "真正的高手，都是把基础练到极致的人。",
+    "今天多懂一个原理，明天少踩十个坑。",
+    "与其焦虑未来，不如专注当下这一节。",
+    "每一次深入思考，都在重塑你的认知边界。",
+    "长期主义的复利，终会犒赏认真的人。",
+    "不积跬步，无以至千里。",
+    "知行合一，写出来才算真正掌握。",
+    "静下心来读透一页，胜过走马观花十篇。",
+    "热爱可抵岁月漫长，专注能破万难。"
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,11 +102,14 @@ fun ProfileScreen(
     val isLoggedIn = !repository.accessToken.isNullOrBlank()
     val offlineLessons by repository.offlineStore.lessonsFlow.collectAsState()
     val readingLater by repository.offlineStore.readingLaterFlow.collectAsState()
+    val ttsState by AudiobookController.state.collectAsState()
     var profile by remember { mutableStateOf<UserProfileDto?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var cacheSizeLabel by remember { mutableStateOf("计算中…") }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var pendingUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showTtsSettings by remember { mutableStateOf(false) }
+    var quoteIndex by remember { mutableIntStateOf(MOTIVATIONAL_QUOTES.indices.random()) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -92,6 +118,10 @@ fun ProfileScreen(
             updateInfo = info,
             onDismiss = { pendingUpdate = null }
         )
+    }
+
+    if (showTtsSettings) {
+        TtsSettingsDialog(onDismiss = { showTtsSettings = false })
     }
 
     LaunchedEffect(isLoggedIn) {
@@ -126,6 +156,7 @@ fun ProfileScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -176,6 +207,9 @@ fun ProfileScreen(
                                 colors = listOf(LogicBlue, LogicBlueDeep)
                             )
                         )
+                        .clickable {
+                            quoteIndex = (quoteIndex + 1) % MOTIVATIONAL_QUOTES.size
+                        }
                         .padding(20.dp)
                 ) {
                     Column {
@@ -187,14 +221,14 @@ fun ProfileScreen(
                                     contentDescription = "头像",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(60.dp)
+                                        .size(56.dp)
                                         .clip(CircleShape)
                                         .background(Color.White.copy(alpha = 0.2f))
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(60.dp)
+                                        .size(56.dp)
                                         .clip(CircleShape)
                                         .background(Color.White.copy(alpha = 0.18f)),
                                     contentAlignment = Alignment.Center
@@ -203,36 +237,22 @@ fun ProfileScreen(
                                         Icons.Default.Person,
                                         contentDescription = null,
                                         tint = Color.White,
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier.size(28.dp)
                                     )
                                 }
                             }
                             Spacer(Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = profile?.displayName ?: "逻辑帧学员",
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Surface(
-                                        color = Color.White.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = profile?.resolvedRoleLabel ?: "学员",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = MOTIVATIONAL_QUOTES[quoteIndex],
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = "累计经验 ${profile?.totalExp ?: 0} EXP",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.85f)
+                                    text = "累计经验 ${profile?.totalExp ?: 0} EXP · 轻触换一句",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.82f)
                                 )
                             }
                         }
@@ -366,6 +386,51 @@ fun ProfileScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable { showTtsSettings = true }
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Headphones,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "听书语音设置 (TTS)",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+                            )
+                            Text(
+                                text = "语速 ${ttsState.speed}x · 切换系统引擎 / 中文音色 / 音调",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 64.dp),
+                        color = MaterialTheme.colorScheme.outline
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .clickable {
                                 scope.launch {
                                     repository.clearAllCaches()
@@ -476,7 +541,7 @@ fun ProfileScreen(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
 
             Text(
                 text = "逻辑帧 Android v${BuildConfig.VERSION_NAME}",

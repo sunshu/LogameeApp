@@ -95,7 +95,8 @@ fun OfflineReaderScreen(
                                 AudiobookController.start(
                                     context = context,
                                     title = meta?.lessonTitle ?: "离线教材",
-                                    rawParagraphs = paragraphs
+                                    rawParagraphs = paragraphs,
+                                    sourceRoute = "offline_reader/$lessonId"
                                 )
                             }) {
                                 Icon(Icons.Default.Headphones, contentDescription = "听书朗读")
