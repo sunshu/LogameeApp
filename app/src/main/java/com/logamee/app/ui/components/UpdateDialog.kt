@@ -518,12 +518,7 @@ fun UpdateDialog(
                             } else {
                                 AppUpdateManager.ALL_RELEASES_WEB
                             } ?: AppUpdateManager.ALL_RELEASES_WEB
-                            val targetUrl = if (canDirectDownload) {
-                                AppUpdateManager.getPreferredBrowserUrl(rawUrl, preferMirror)
-                            } else {
-                                rawUrl
-                            }
-                            AppUpdateManager.openInBrowser(context, targetUrl)
+                            AppUpdateManager.openInBrowser(context, rawUrl)
                         }
                     ) {
                         Icon(
@@ -534,7 +529,7 @@ fun UpdateDialog(
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = if (canDirectDownload) {
-                                if (preferMirror) "浏览器镜像加速下载" else "浏览器直接下载"
+                                "浏览器直接下载 (GitHub)"
                             } else {
                                 "查看 GitHub 全部版本"
                             },

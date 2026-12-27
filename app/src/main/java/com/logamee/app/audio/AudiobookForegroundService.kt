@@ -30,6 +30,12 @@ class AudiobookForegroundService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_NOTIFICATION_CLOSE -> {
+                AudiobookController.stopAndClose()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
             ACTION_TOGGLE -> {
                 AudiobookController.togglePlayPause(applicationContext)
             }
@@ -99,7 +105,7 @@ class AudiobookForegroundService : Service() {
         val stopPending = PendingIntent.getService(
             this,
             3,
-            Intent(this, AudiobookForegroundService::class.java).setAction(ACTION_STOP),
+            Intent(this, AudiobookForegroundService::class.java).setAction(ACTION_NOTIFICATION_CLOSE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -122,6 +128,7 @@ class AudiobookForegroundService : Service() {
         private const val ACTION_TOGGLE = "com.logamee.app.audio.TOGGLE"
         private const val ACTION_NEXT = "com.logamee.app.audio.NEXT"
         private const val ACTION_STOP = "com.logamee.app.audio.STOP"
+        private const val ACTION_NOTIFICATION_CLOSE = "com.logamee.app.audio.NOTIFICATION_CLOSE"
         private const val EXTRA_TITLE = "extra_title"
         private const val EXTRA_SUBTITLE = "extra_subtitle"
         private const val EXTRA_PLAYING = "extra_playing"

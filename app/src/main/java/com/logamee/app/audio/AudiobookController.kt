@@ -49,7 +49,7 @@ data class AudiobookState(
     val voice: AudiobookVoice = AudiobookVoice.XIAOXIAO,
     val selectedSystemEngine: String? = null,
     val selectedSystemVoice: String? = null,
-    val activeEngineLabel: String = AudiobookVoice.XIAOXIAO.shortLabel,
+    val activeEngineLabel: String = "本地神经语音",
     val sleepTimerMinutes: Int? = null,
     val statusHint: String? = null
 ) {
@@ -371,6 +371,9 @@ object AudiobookController {
     fun stopAndClose() {
         sleepJob?.cancel()
         sleepJob = null
+        previewJob?.cancel()
+        previewJob = null
+        releasePreviewPlayer()
         edgeFallbackActive = false
         stopPlaybackOnly()
         clearAudioCache()
@@ -617,44 +620,8 @@ object AudiobookController {
                 return@launch
             }
 
-            val edgeVoice = cur.voice.edgeVoiceName
-            if (cur.voice.isNeural && edgeVoice != null && !edgeFallbackActive) {
-                val cacheKey = "${cur.currentIndex}_${edgeVoice}_${cur.speed}"
-                val cachedFile = prefetchedFiles[cacheKey]?.takeIf { it.exists() && it.length() > 128 }
-                val mp3Result = if (cachedFile != null) {
-                    Result.success(cachedFile)
-                } else {
-                    runCatching {
-                        EdgeTtsSynthesizer.synthesizeToMp3(ctx, text, edgeVoice, cur.speed)
-                    }
-                }
-
-                if (!_state.value.isPlaying) return@launch
-
-                mp3Result.onSuccess { file ->
-                    _state.update {
-                        it.copy(
-                            isBuffering = false,
-                            activeEngineLabel = cur.voice.shortLabel,
-                            statusHint = null
-                        )
-                    }
-                    playMp3File(file)
-                    prefetchNext(ctx, cur.currentIndex + 1, edgeVoice, cur.speed)
-                }.onFailure {
-                    edgeFallbackActive = true
-                    _state.update {
-                        it.copy(
-                            activeEngineLabel = "系统离线语音",
-                            statusHint = null
-                        )
-                    }
-                    speakWithSystemTts(ctx, text)
-                }
-            } else {
-                _state.update { it.copy(activeEngineLabel = "系统离线语音") }
-                speakWithSystemTts(ctx, text)
-            }
+            _state.update { it.copy(activeEngineLabel = "系统离线语音", statusHint = null) }
+            speakWithSystemTts(ctx, text)
         }
     }
 
@@ -666,19 +633,6 @@ object AudiobookController {
         prefetchJob = scope.launch(Dispatchers.IO) {
             runCatching {
                 val file = SherpaTtsEngine.synthesizeToWav(context, nextText, speakerId, speed)
-                prefetchedFiles[cacheKey] = file
-            }
-        }
-    }
-
-    private fun prefetchNext(context: Context, nextIndex: Int, edgeVoice: String, speed: Float) {
-        val nextText = _state.value.paragraphs.getOrNull(nextIndex) ?: return
-        val cacheKey = "${nextIndex}_${edgeVoice}_$speed"
-        if (prefetchedFiles.containsKey(cacheKey)) return
-        prefetchJob?.cancel()
-        prefetchJob = scope.launch(Dispatchers.IO) {
-            runCatching {
-                val file = EdgeTtsSynthesizer.synthesizeToMp3(context, nextText, edgeVoice, speed)
                 prefetchedFiles[cacheKey] = file
             }
         }

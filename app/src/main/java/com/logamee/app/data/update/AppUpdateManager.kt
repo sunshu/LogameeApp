@@ -100,8 +100,8 @@ object AppUpdateManager {
     const val ALL_RELEASES_WEB = "https://github.com/$REPO/releases"
 
     private val MIRROR_PREFIXES = listOf(
-        "$CF_CUSTOM_BASE/",
-        "$CF_WORKERS_BASE/"
+        "$CF_WORKERS_BASE/",
+        "$CF_CUSTOM_BASE/"
     )
 
     fun buildDownloadCandidates(rawUrl: String, preferMirror: Boolean): List<String> {
@@ -109,12 +109,8 @@ object AppUpdateManager {
         return if (preferMirror) mirrors + rawUrl else listOf(rawUrl) + mirrors
     }
 
-    fun getPreferredBrowserUrl(rawUrl: String, preferMirror: Boolean): String =
-        if (preferMirror && rawUrl.startsWith("https://github.com/")) {
-            "${MIRROR_PREFIXES.first()}$rawUrl"
-        } else {
-            rawUrl
-        }
+    fun getPreferredBrowserUrl(rawUrl: String, @Suppress("UNUSED_PARAMETER") preferMirror: Boolean): String =
+        rawUrl
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
