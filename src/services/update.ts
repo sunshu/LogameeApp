@@ -69,7 +69,6 @@ const RELEASES_API =
 const MIRROR_PREFIXES = [
   `${CF_MIRROR_BASE}/`,
   'https://logame-dl.sunshuformate.workers.dev/',
-  'https://ghfast.top/',
 ];
 
 export function applyMirrorUrl(rawUrl: string, preferMirror: boolean): string {
