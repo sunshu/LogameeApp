@@ -27,7 +27,10 @@ export const QaListScreen: React.FC = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [sortBy, setSortBy] = useState<'latest' | 'hot'>('latest');
   const [items, setItems] = useState<QaQuestion[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(
@@ -43,6 +46,8 @@ export const QaListScreen: React.FC = () => {
       try {
         const data = await fetchQaQuestions(sortBy, undefined, 1, 20);
         setItems(data);
+        setPage(1);
+        setHasMore(data.length >= 15);
       } catch {
         // Keep cached data if offline
       } finally {
@@ -52,6 +57,29 @@ export const QaListScreen: React.FC = () => {
     },
     [sortBy]
   );
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || loading || refreshing || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const more = await fetchQaQuestions(sortBy, undefined, nextPage, 20);
+      if (more.length === 0) {
+        setHasMore(false);
+      } else {
+        setItems((prev) => {
+          const existing = new Set(prev.map((q) => q.id));
+          return [...prev, ...more.filter((q) => !existing.has(q.id))];
+        });
+        setPage(nextPage);
+        setHasMore(more.length >= 15);
+      }
+    } catch {
+      // ignore transient load-more error
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, loading, refreshing, hasMore, page, sortBy]);
 
   useEffect(() => {
     void load(false);
@@ -90,6 +118,8 @@ export const QaListScreen: React.FC = () => {
           data={items}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.listContent}
+          onEndReached={() => void loadMore()}
+          onEndReachedThreshold={0.3}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -145,6 +175,25 @@ export const QaListScreen: React.FC = () => {
               </TouchableOpacity>
             );
           }}
+          ListFooterComponent={
+            items.length > 0 ? (
+              <View style={{ paddingVertical: 14, alignItems: 'center' }}>
+                {loadingMore ? (
+                  <ActivityIndicator size="small" color={Colors.brandBlue} />
+                ) : hasMore ? (
+                  <TouchableOpacity onPress={() => void loadMore()}>
+                    <Text style={{ color: Colors.brandBlue, fontSize: 13 }}>
+                      加载更多
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={{ color: Colors.muted, fontSize: 12 }}>
+                    已加载全部问答
+                  </Text>
+                )}
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <Text style={styles.emptyText}>暂无问答帖子</Text>

@@ -16,12 +16,21 @@ import { UpdateModal } from '../components/UpdateModal';
 import { useAuth } from '../context/AuthContext';
 import { clearAllApiCache, getReadingLaterList } from '../services/storage';
 import { BASE_WEB_URL, Colors } from '../theme/colors';
-import {
-  getDisplayName,
-  getRoleLabel,
-  ReadingLaterItem,
-} from '../types/api';
+import { ReadingLaterItem } from '../types/api';
 import { RootStackParamList } from '../types/navigation';
+
+const MOTIVATIONAL_QUOTES = [
+  '行而不辍，未来可期。',
+  '把复杂问题拆小，每天推进一点点。',
+  '代码写的是逻辑，沉淀的是思维。',
+  '慢一点没关系，只要方向是对的。',
+  '保持好奇，持续精进。',
+  '真正的高手，都是把基础练到极致的人。',
+  '今天多懂一个原理，明天少踩十个坑。',
+  '与其焦虑未来，不如专注当下这一节。',
+  '静下心来读透一页，胜过走马观花十篇。',
+  '热爱可抵岁月漫长，专注能破万难。',
+];
 
 export const ProfileScreen: React.FC = () => {
   const navigation =
@@ -29,6 +38,9 @@ export const ProfileScreen: React.FC = () => {
   const { user, isLoggedIn, signOut } = useAuth();
   const [bookmarks, setBookmarks] = useState<ReadingLaterItem[]>([]);
   const [showUpdate, setShowUpdate] = useState(false);
+  const [quoteIdx, setQuoteIdx] = useState(() =>
+    Math.floor(Math.random() * MOTIVATIONAL_QUOTES.length)
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -52,23 +64,20 @@ export const ProfileScreen: React.FC = () => {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <UpdateModal visible={showUpdate} onClose={() => setShowUpdate(false)} />
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.hero}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>
-              {isLoggedIn ? getDisplayName(user).slice(0, 1).toUpperCase() : '访'}
-            </Text>
-          </View>
-          <View style={styles.heroInfo}>
-            <Text style={styles.heroName}>
-              {isLoggedIn ? getDisplayName(user) : '访客模式'}
-            </Text>
-            <Text style={styles.heroRole}>
-              {isLoggedIn
-                ? `${getRoleLabel(user?.role)} · Lv.${user?.level ?? 1} · EXP ${user?.total_exp ?? 0}`
-                : '登录以同步课程与阅读进度'}
-            </Text>
-          </View>
-        </View>
+        <TouchableOpacity
+          activeOpacity={0.88}
+          style={styles.hero}
+          onPress={() =>
+            setQuoteIdx((idx) => (idx + 1) % MOTIVATIONAL_QUOTES.length)
+          }
+        >
+          <Text style={styles.heroQuote}>{MOTIVATIONAL_QUOTES[quoteIdx]}</Text>
+          <Text style={styles.heroRole}>
+            {isLoggedIn
+              ? `累计经验 ${user?.total_exp ?? 0} EXP · 轻触换一句`
+              : '登录以同步课程与阅读进度 · 轻触换一句'}
+          </Text>
+        </TouchableOpacity>
 
         <View style={styles.sectionCard}>
           <TouchableOpacity
@@ -80,24 +89,23 @@ export const ProfileScreen: React.FC = () => {
               })
             }
           >
-            <Ionicons
-              name="notifications-outline"
-              size={20}
-              color={Colors.brandBlue}
-            />
-            <Text style={styles.menuText}>通知中心</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuText}>消息通知中心</Text>
+              <Text style={styles.menuSub}>课程更新、答疑回复与站内公告</Text>
+            </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
           </TouchableOpacity>
 
           <View style={styles.divider} />
 
-          <TouchableOpacity style={styles.menuItem} onPress={() => void handleClearCache()}>
-            <Ionicons
-              name="trash-outline"
-              size={20}
-              color={Colors.brandBlue}
-            />
-            <Text style={styles.menuText}>清理本地缓存</Text>
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => void handleClearCache()}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuText}>清理本地缓存</Text>
+              <Text style={styles.menuSub}>清理本地接口与列表缓存</Text>
+            </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
           </TouchableOpacity>
 
@@ -107,15 +115,10 @@ export const ProfileScreen: React.FC = () => {
             style={styles.menuItem}
             onPress={() => setShowUpdate(true)}
           >
-            <Ionicons
-              name="cloud-download-outline"
-              size={20}
-              color={Colors.brandBlue}
-            />
             <View style={{ flex: 1 }}>
               <Text style={styles.menuText}>检查版本更新</Text>
-              <Text style={{ fontSize: 12, color: Colors.muted, marginTop: 2 }}>
-                支持切换原生 / Flutter / RN 版 · 镜像加速
+              <Text style={styles.menuSub}>
+                支持切换原生 / Flutter / RN 版 · Cloudflare 加速
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
@@ -127,8 +130,10 @@ export const ProfileScreen: React.FC = () => {
             style={styles.menuItem}
             onPress={() => void Linking.openURL('https://www.logamee.com/')}
           >
-            <Ionicons name="globe-outline" size={20} color={Colors.brandBlue} />
-            <Text style={styles.menuText}>访问逻辑帧官网</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuText}>访问逻辑帧官网</Text>
+              <Text style={styles.menuSub}>https://www.logamee.com/</Text>
+            </View>
             <Ionicons name="open-outline" size={16} color={Colors.muted} />
           </TouchableOpacity>
         </View>
@@ -186,7 +191,7 @@ export const ProfileScreen: React.FC = () => {
         )}
 
         <Text style={styles.versionNote}>
-          LogameeApp · React Native (Expo) · v0.1.0
+          LogameeApp · React Native (Expo) · v0.1.1
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -203,38 +208,20 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
     backgroundColor: Colors.brandBlue,
     borderRadius: 18,
-    padding: 18,
-    gap: 14,
+    padding: 20,
   },
-  avatar: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
+  heroQuote: {
     color: '#FFFFFF',
-    fontSize: 22,
+    fontSize: 17,
     fontWeight: '700',
-  },
-  heroInfo: {
-    flex: 1,
-  },
-  heroName: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '700',
+    lineHeight: 24,
   },
   heroRole: {
     color: '#CBD5E1',
     fontSize: 12.5,
-    marginTop: 4,
+    marginTop: 8,
   },
   sectionCard: {
     backgroundColor: Colors.surface,
@@ -247,32 +234,36 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: Colors.ink,
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 8,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 15,
     gap: 12,
   },
   menuText: {
-    flex: 1,
     fontSize: 15,
     color: Colors.ink,
     fontWeight: '500',
   },
+  menuSub: {
+    fontSize: 12,
+    color: Colors.muted,
+    marginTop: 3,
+  },
   divider: {
     height: 1,
     backgroundColor: Colors.divider,
-    marginLeft: 46,
+    marginHorizontal: 16,
   },
   bookmarkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     paddingVertical: 11,
     borderTopWidth: 1,
     borderTopColor: Colors.divider,

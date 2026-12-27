@@ -470,8 +470,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   cover: {
-    width: 84,
-    height: 108,
+    width: 112,
+    height: 68,
     borderRadius: 10,
     backgroundColor: Colors.brandBlueSoft,
   },
