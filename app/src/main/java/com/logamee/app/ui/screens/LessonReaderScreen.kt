@@ -432,6 +432,53 @@ fun LessonReaderScreen(
     }
 
     val audiobookState by com.logamee.app.audio.AudiobookController.state.collectAsState()
+    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
+
+    viewerImageUrl?.let { imgUrl ->
+        com.logamee.app.ui.components.ImageViewerDialog(
+            imageUrl = imgUrl,
+            onDismiss = { viewerImageUrl = null }
+        )
+    }
+
+    androidx.compose.runtime.LaunchedEffect(webViewRef) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        wv.addJavascriptInterface(
+            object {
+                @android.webkit.JavascriptInterface
+                fun openImage(url: String?) {
+                    if (!url.isNullOrBlank()) {
+                        wv.post { viewerImageUrl = url }
+                    }
+                }
+            },
+            "AndroidImageBridge"
+        )
+    }
+
+    androidx.compose.runtime.LaunchedEffect(loadProgress) {
+        if (loadProgress >= 85) {
+            val hookImgJs = """
+                (function() {
+                  if (window.__lfImgHooked) return;
+                  window.__lfImgHooked = true;
+                  document.addEventListener('click', function(e) {
+                    var t = e.target;
+                    if (!t || t.tagName !== 'IMG') return;
+                    if (!t.closest('.typora-content, .markdown-body, .jinxiu-markdown, article, main')) return;
+                    var src = t.currentSrc || t.src;
+                    if (!src || src.indexOf('data:') === 0) return;
+                    if (window.AndroidImageBridge && window.AndroidImageBridge.openImage) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      window.AndroidImageBridge.openImage(src);
+                    }
+                  }, true);
+                })();
+            """.trimIndent()
+            webViewRef?.evaluateJavascript(hookImgJs, null)
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(
         audiobookState.currentDomIndex,

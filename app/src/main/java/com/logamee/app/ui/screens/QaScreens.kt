@@ -75,19 +75,48 @@ fun QaListScreen(
 ) {
     var sortBy by remember { mutableStateOf("latest") }
     var questions by remember { mutableStateOf<List<QaQuestionDto>>(emptyList()) }
+    var page by remember { mutableStateOf(1) }
+    var hasMore by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
+    var isLoadingMore by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun load(sort: String) {
         scope.launch {
             errorMsg = null
+            page = 1
+            hasMore = true
             repository.getCachedQaQuestions(sort)?.let { questions = it }
             isRefreshing = true
             runCatching { repository.getQaQuestions(page = 1, sortBy = sort) }
-                .onSuccess { questions = it }
+                .onSuccess { list ->
+                    questions = list
+                    hasMore = list.size >= 15
+                }
                 .onFailure { if (questions.isEmpty()) errorMsg = it.message ?: "加载失败" }
             isRefreshing = false
+        }
+    }
+
+    fun loadMore() {
+        if (isLoadingMore || isRefreshing || !hasMore) return
+        scope.launch {
+            isLoadingMore = true
+            val nextPage = page + 1
+            runCatching { repository.getQaQuestions(page = nextPage, sortBy = sortBy) }
+                .onSuccess { more ->
+                    if (more.isEmpty()) {
+                        hasMore = false
+                    } else {
+                        val existingIds = questions.map { it.id }.toSet()
+                        val fresh = more.filter { it.id !in existingIds }
+                        questions = questions + fresh
+                        page = nextPage
+                        hasMore = more.size >= 15
+                    }
+                }
+            isLoadingMore = false
         }
     }
 
@@ -243,6 +272,35 @@ fun QaListScreen(
                                         IconStat(Icons.Outlined.ThumbUp, "${q.likesCount ?: 0}")
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    item(key = "qa_load_more_footer") {
+                        LaunchedEffect(questions.size, hasMore) {
+                            if (hasMore && !isLoadingMore && !isRefreshing && questions.isNotEmpty()) {
+                                loadMore()
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when {
+                                isLoadingMore -> CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                hasMore -> OutlinedButton(onClick = { loadMore() }) {
+                                    Text("加载更多")
+                                }
+                                questions.isNotEmpty() -> Text(
+                                    text = "已加载全部问答",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

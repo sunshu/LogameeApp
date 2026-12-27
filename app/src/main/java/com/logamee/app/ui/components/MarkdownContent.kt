@@ -1,6 +1,7 @@
 package com.logamee.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -178,6 +182,15 @@ fun MarkdownContent(
     fontScale: Float = 1.0f
 ) {
     val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
+    var previewImageUrl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
+    previewImageUrl?.let { url ->
+        ImageViewerDialog(
+            imageUrl = url,
+            onDismiss = { previewImageUrl = null }
+        )
+    }
+
     val bodyFontSize = (16f * fontScale).sp
     val bodyLineHeight = (27f * fontScale).sp
     Column(
@@ -285,6 +298,7 @@ fun MarkdownContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
+                                .clickable { previewImageUrl = block.url }
                         )
                         if (block.alt.isNotBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))

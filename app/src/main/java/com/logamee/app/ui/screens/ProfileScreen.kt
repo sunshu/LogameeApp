@@ -284,7 +284,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Grouped settings card
+            // Grouped settings card (clean minimalist typography without left icons)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -293,251 +293,80 @@ fun ProfileScreen(
             ) {
                 Column {
                     if (isLoggedIn) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onOpenNotifications)
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Notifications,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "消息通知中心",
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-                                )
-                                Text(
-                                    text = "课程更新、答疑回复与站内公告",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        SettingsRowItem(
+                            title = "消息通知中心",
+                            subtitle = "课程更新、答疑回复与站内公告",
+                            onClick = onOpenNotifications
+                        )
                         HorizontalDivider(
-                            modifier = Modifier.padding(start = 64.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             color = MaterialTheme.colorScheme.outline
                         )
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenOfflineShelf)
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.DownloadForOffline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "离线书架与稍后阅读",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-                            )
-                            Text(
-                                text = "已缓存 ${offlineLessons.size} 节教材 · ${readingLater.size} 篇稍后阅读",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SettingsRowItem(
+                        title = "离线书架与稍后阅读",
+                        subtitle = "已缓存 ${offlineLessons.size} 节教材 · ${readingLater.size} 篇稍后阅读",
+                        onClick = onOpenOfflineShelf
+                    )
 
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 64.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         color = MaterialTheme.colorScheme.outline
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showTtsSettings = true }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Headphones,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "听书语音设置 (TTS)",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-                            )
-                            Text(
-                                text = "语速 ${ttsState.speed}x · 切换系统引擎 / 中文音色 / 音调",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    SettingsRowItem(
+                        title = "听书语音设置 (TTS)",
+                        subtitle = "语速 ${ttsState.speed}x · 切换系统引擎 / 中文音色 / 音调",
+                        onClick = { showTtsSettings = true }
+                    )
 
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 64.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         color = MaterialTheme.colorScheme.outline
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                scope.launch {
-                                    repository.clearAllCaches()
-                                    cacheSizeLabel = repository.getCacheSizeLabel()
-                                    snackbarHostState.showSnackbar("本地缓存已清理")
-                                }
+                    SettingsRowItem(
+                        title = "清理本地缓存",
+                        subtitle = "已缓存接口数据与图片：$cacheSizeLabel",
+                        onClick = {
+                            scope.launch {
+                                repository.clearAllCaches()
+                                cacheSizeLabel = repository.getCacheSizeLabel()
+                                snackbarHostState.showSnackbar("本地缓存已清理")
                             }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.DeleteOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "清理本地缓存",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-                            )
-                            Text(
-                                text = "已缓存接口数据与图片：$cacheSizeLabel",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    )
 
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 64.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         color = MaterialTheme.colorScheme.outline
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !isCheckingUpdate) {
-                                isCheckingUpdate = true
-                                scope.launch {
-                                    runCatching { AppUpdateManager.checkLatestRelease() }
-                                        .onSuccess { info ->
-                                            isCheckingUpdate = false
-                                            pendingUpdate = info
-                                        }
-                                        .onFailure { e ->
-                                            isCheckingUpdate = false
-                                            snackbarHostState.showSnackbar("检查更新失败：${e.message ?: "请检查网络"}")
-                                        }
-                                }
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.SystemUpdate,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "检查版本更新",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-                            )
-                            Text(
-                                text = if (isCheckingUpdate) "正在从 GitHub 拉取最新版本…" else "当前 v${BuildConfig.VERSION_NAME} · 支持切换原生 / Flutter / RN 版",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (isCheckingUpdate) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
+                    SettingsRowItem(
+                        title = "检查版本更新",
+                        subtitle = if (isCheckingUpdate) {
+                            "正在拉取最新版本…"
                         } else {
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            "当前 v${BuildConfig.VERSION_NAME} · 支持切换原生 / Flutter / RN 版"
+                        },
+                        enabled = !isCheckingUpdate,
+                        isLoading = isCheckingUpdate,
+                        onClick = {
+                            isCheckingUpdate = true
+                            scope.launch {
+                                runCatching { AppUpdateManager.checkLatestRelease() }
+                                    .onSuccess { info ->
+                                        isCheckingUpdate = false
+                                        pendingUpdate = info
+                                    }
+                                    .onFailure { e ->
+                                        isCheckingUpdate = false
+                                        snackbarHostState.showSnackbar("检查更新失败：${e.message ?: "请检查网络"}")
+                                    }
+                            }
                         }
-                    }
+                    )
                 }
             }
 
@@ -567,6 +396,50 @@ fun ProfileScreen(
                     Text("退出登录")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowItem(
+    title: String,
+    subtitle: String,
+    enabled: Boolean = true,
+    isLoading: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
         }
     }
 }
