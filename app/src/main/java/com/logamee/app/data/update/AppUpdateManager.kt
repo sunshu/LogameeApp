@@ -92,15 +92,17 @@ data class AppUpdateInfo(
 object AppUpdateManager {
 
     private const val REPO = "sunshu/LogameeApp"
+    private const val CF_MIRROR_BASE = "https://logame-dl.sunshuformate.workers.dev"
+    private const val CF_RELEASES_API = "$CF_MIRROR_BASE/api/releases"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO/releases/latest"
     private const val RELEASES_LIST_API = "https://api.github.com/repos/$REPO/releases?per_page=20"
     private const val LATEST_RELEASE_WEB = "https://github.com/$REPO/releases/latest"
     const val ALL_RELEASES_WEB = "https://github.com/$REPO/releases"
 
     private val MIRROR_PREFIXES = listOf(
+        "$CF_MIRROR_BASE/",
         "https://ghfast.top/",
-        "https://gh-proxy.com/",
-        "https://ghproxy.net/"
+        "https://gh-proxy.com/"
     )
 
     fun buildDownloadCandidates(rawUrl: String, preferMirror: Boolean): List<String> {
@@ -135,17 +137,94 @@ object AppUpdateManager {
         flavor: AppFlavor = AppFlavor.NATIVE,
         currentVersion: String = BuildConfig.VERSION_NAME
     ): AppUpdateInfo = withContext(Dispatchers.IO) {
-        when (flavor) {
-            AppFlavor.NATIVE -> {
-                // Try GitHub API first for rich release notes & exact APK size;
-                // fall back to github.com/releases/latest 302 redirect if API is 403/443 blocked.
-                runCatching { fetchNativeViaGitHubApi(currentVersion) }
-                    .getOrElse { fetchNativeViaWebRedirect(currentVersion) }
+        // 1. Prefer dedicated Cloudflare Worker edge-cached releases API (fast, no 403/443)
+        runCatching { fetchFlavorFromReleasesEndpoint(CF_RELEASES_API, flavor, currentVersion) }
+            .getOrElse {
+                when (flavor) {
+                    AppFlavor.NATIVE -> {
+                        runCatching { fetchNativeViaGitHubApi(currentVersion) }
+                            .getOrElse { fetchNativeViaWebRedirect(currentVersion) }
+                    }
+                    AppFlavor.FLUTTER, AppFlavor.RN_EXPO -> {
+                        runCatching { fetchFlavorFromReleasesEndpoint(RELEASES_LIST_API, flavor, currentVersion) }
+                            .getOrElse { buildCiFallbackInfo(flavor) }
+                    }
+                }
             }
-            AppFlavor.FLUTTER, AppFlavor.RN_EXPO -> {
-                runCatching { fetchCrossPlatformRelease(flavor, currentVersion) }
-                    .getOrElse { buildCiFallbackInfo(flavor) }
+    }
+
+    private fun fetchFlavorFromReleasesEndpoint(
+        endpointUrl: String,
+        flavor: AppFlavor,
+        currentVersion: String
+    ): AppUpdateInfo {
+        val request = Request.Builder()
+            .url(endpointUrl)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "LogameeApp-Android/$currentVersion")
+            .build()
+
+        client.newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                error("HTTP ${resp.code}")
             }
+            val bodyStr = resp.body?.string().orEmpty()
+            val releases = NetworkModule.json.decodeFromString<List<GitHubReleaseDto>>(bodyStr)
+
+            val matched = when (flavor) {
+                AppFlavor.NATIVE -> releases.firstOrNull { r ->
+                    val tag = r.tagName.lowercase()
+                    tag.startsWith("v") && !tag.contains("flutter") && !tag.contains("rn")
+                }
+                AppFlavor.FLUTTER, AppFlavor.RN_EXPO -> {
+                    val keyword = if (flavor == AppFlavor.FLUTTER) "flutter" else "rn"
+                    releases.firstOrNull { r ->
+                        r.tagName.startsWith(flavor.tagPrefix, ignoreCase = true) ||
+                            r.assets.any {
+                                it.name.endsWith(".apk", ignoreCase = true) &&
+                                    it.name.contains(keyword, ignoreCase = true)
+                            }
+                    }
+                }
+            } ?: return if (flavor == AppFlavor.NATIVE) {
+                error("未找到原生版 Release")
+            } else {
+                buildCiFallbackInfo(flavor)
+            }
+
+            val keyword = when (flavor) {
+                AppFlavor.FLUTTER -> "flutter"
+                AppFlavor.RN_EXPO -> "rn"
+                AppFlavor.NATIVE -> ""
+            }
+            val apkAsset = matched.assets.firstOrNull { asset ->
+                val name = asset.name.lowercase()
+                if (!name.endsWith(".apk")) return@firstOrNull false
+                if (keyword.isEmpty()) !name.contains("flutter") && !name.contains("-rn-")
+                else name.contains(keyword)
+            } ?: matched.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+
+            val normalizedRemote = normalizeVersion(matched.tagName)
+            val cleanNotes = cleanReleaseNotes(matched.body.orEmpty())
+            val hasUpdate = if (flavor == AppFlavor.NATIVE) {
+                compareVersions(normalizedRemote, normalizeVersion(currentVersion)) > 0
+            } else {
+                true
+            }
+
+            return AppUpdateInfo(
+                flavor = flavor,
+                tagName = matched.tagName.ifBlank { "${flavor.tagPrefix}$normalizedRemote" },
+                versionName = normalizedRemote,
+                title = matched.name?.takeIf { it.isNotBlank() } ?: matched.tagName,
+                releaseNotes = cleanNotes.ifBlank { "${flavor.label}（${flavor.subtitle}）最新版本。" },
+                releasePageUrl = matched.htmlUrl.ifBlank { flavor.actionsUrl },
+                apkName = apkAsset?.name,
+                apkDownloadUrl = apkAsset?.downloadUrl,
+                apkSizeBytes = apkAsset?.size ?: 0L,
+                hasUpdate = hasUpdate,
+                isPublishedRelease = true
+            )
         }
     }
 
@@ -182,55 +261,6 @@ object AppUpdateManager {
                 apkDownloadUrl = apkAsset?.downloadUrl,
                 apkSizeBytes = apkAsset?.size ?: 0L,
                 hasUpdate = hasUpdate,
-                isPublishedRelease = true
-            )
-        }
-    }
-
-    private fun fetchCrossPlatformRelease(
-        flavor: AppFlavor,
-        currentVersion: String
-    ): AppUpdateInfo {
-        val request = Request.Builder()
-            .url(RELEASES_LIST_API)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "LogameeApp-Android/$currentVersion")
-            .build()
-
-        client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                error("GitHub API HTTP ${resp.code}")
-            }
-            val bodyStr = resp.body?.string().orEmpty()
-            val releases = NetworkModule.json.decodeFromString<List<GitHubReleaseDto>>(bodyStr)
-            val keyword = if (flavor == AppFlavor.FLUTTER) "flutter" else "rn"
-
-            val matched = releases.firstOrNull { r ->
-                r.tagName.startsWith(flavor.tagPrefix, ignoreCase = true) ||
-                    r.assets.any {
-                        it.name.endsWith(".apk", ignoreCase = true) &&
-                            it.name.contains(keyword, ignoreCase = true)
-                    }
-            } ?: return buildCiFallbackInfo(flavor)
-
-            val apkAsset = matched.assets.firstOrNull {
-                it.name.endsWith(".apk", ignoreCase = true) &&
-                    it.name.contains(keyword, ignoreCase = true)
-            } ?: matched.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-
-            val normalizedRemote = normalizeVersion(matched.tagName)
-            val cleanNotes = cleanReleaseNotes(matched.body.orEmpty())
-            return AppUpdateInfo(
-                flavor = flavor,
-                tagName = matched.tagName.ifBlank { "${flavor.tagPrefix}$normalizedRemote" },
-                versionName = normalizedRemote,
-                title = matched.name?.takeIf { it.isNotBlank() } ?: matched.tagName,
-                releaseNotes = cleanNotes.ifBlank { "${flavor.label} (${flavor.subtitle}) 正式构建包。" },
-                releasePageUrl = matched.htmlUrl.ifBlank { flavor.actionsUrl },
-                apkName = apkAsset?.name,
-                apkDownloadUrl = apkAsset?.downloadUrl,
-                apkSizeBytes = apkAsset?.size ?: 0L,
-                hasUpdate = true,
                 isPublishedRelease = true
             )
         }

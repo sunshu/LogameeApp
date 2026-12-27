@@ -401,7 +401,7 @@ fun UpdateDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (preferMirror) "下载通道：国内加速镜像优先（防 443 超时）" else "下载通道：GitHub 直连优先（失败自动切镜像）",
+                                text = if (preferMirror) "下载通道：Cloudflare 专属加速（防 443/404）" else "下载通道：GitHub 直连优先（失败自动切加速）",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
