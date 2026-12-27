@@ -13,3 +13,5 @@
 *.jks
 *.apk
 *.aab
+app/libs/*.aar
+

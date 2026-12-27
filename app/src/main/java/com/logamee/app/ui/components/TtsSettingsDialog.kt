@@ -21,23 +21,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,37 +59,57 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.logamee.app.audio.AudiobookController
+import com.logamee.app.audio.SherpaTtsEngine
 import com.logamee.app.audio.SystemEngineOption
 import com.logamee.app.audio.SystemVoiceOption
 import com.logamee.app.ui.theme.LogicBlue
 import com.logamee.app.ui.theme.LogicBlueDeep
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun TtsSettingsDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val state by AudiobookController.state.collectAsState()
 
     var engines by remember { mutableStateOf<List<SystemEngineOption>>(emptyList()) }
     var voices by remember { mutableStateOf<List<SystemVoiceOption>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    var isLoadingCatalog by remember { mutableStateOf(true) }
 
-    fun reloadCatalog() {
-        isLoading = true
+    var modelInstalled by remember { mutableStateOf(SherpaTtsEngine.isModelInstalled(context)) }
+    var modelSizeLabel by remember { mutableStateOf(SherpaTtsEngine.getInstalledSizeLabel(context)) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var isDownloadingModel by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var downloadStatus by remember { mutableStateOf<String?>(null) }
+    var downloadError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.selectedSystemEngine) {
+        AudiobookController.ensurePrefsLoaded(context)
+        isLoadingCatalog = true
         AudiobookController.loadSystemTtsCatalog(context) { loadedEngines, loadedVoices ->
             engines = loadedEngines
             voices = loadedVoices
-            isLoading = false
+            isLoadingCatalog = false
         }
     }
 
-    LaunchedEffect(state.selectedSystemEngine) {
-        reloadCatalog()
+    DisposableEffect(Unit) {
+        onDispose {
+            downloadJob?.cancel()
+        }
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            downloadJob?.cancel()
+            onDismiss()
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -125,12 +154,15 @@ fun TtsSettingsDialog(
                                 color = Color.White
                             )
                             Text(
-                                text = "选择系统语音引擎、中文音色、语速与音调",
+                                text = "本地离线神经语音包 + 系统 TTS 双引擎",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White.copy(alpha = 0.82f)
                             )
                         }
-                        IconButton(onClick = onDismiss) {
+                        IconButton(onClick = {
+                            downloadJob?.cancel()
+                            onDismiss()
+                        }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "关闭",
@@ -144,97 +176,203 @@ fun TtsSettingsDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 500.dp)
+                        .heightIn(max = 540.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // Section 1: On-device Offline Neural TTS Model (Sherpa-ONNX)
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "说明：微软免费在线神经语音接口目前在部分网络/梯子环境下会返回 403，此时会自动回退到手机系统 TTS。可在下方切换手机已安装的语音引擎或中文男/女声音色。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-
-                    if (isLoading) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 16.dp),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                        }
-                    } else {
-                        // System TTS Engine selector
-                        if (engines.isNotEmpty()) {
-                            Column {
-                                Text(
-                                    text = "系统语音引擎",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    TtsOptionChip(
-                                        text = "跟随系统默认",
-                                        selected = state.selectedSystemEngine.isNullOrBlank(),
-                                        onClick = { AudiobookController.setSystemEngine(context, null) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "离线拟人神经语音包（推荐）",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    engines.forEach { eng ->
-                                        TtsOptionChip(
-                                            text = eng.label,
-                                            selected = state.selectedSystemEngine == eng.packageName,
-                                            onClick = { AudiobookController.setSystemEngine(context, eng.packageName) }
-                                        )
-                                    }
+                                    Text(
+                                        text = "Sherpa-ONNX 中文多说话人模型 · 断网免费使用",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    color = if (modelInstalled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (modelInstalled) "已安装 · $modelSizeLabel" else SherpaTtsEngine.MODEL_SIZE_LABEL,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (modelInstalled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
                                 }
                             }
-                        }
 
-                        // System Chinese Voices selector
-                        Column {
-                            Text(
-                                text = "已安装的中文发音人 (${voices.size})",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            if (voices.isEmpty()) {
-                                Text(
-                                    text = "当前引擎仅暴露默认中文语音，可点击下方「打开手机系统 TTS 设置」下载更多男声/女声语音包。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
+                            if (isDownloadingModel) {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = downloadStatus ?: "正在下载…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${(downloadProgress * 100f).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { downloadProgress },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                )
+                            } else if (!downloadStatus.isNullOrBlank()) {
+                                Text(
+                                    text = downloadStatus!!,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (downloadError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            if (!modelInstalled) {
+                                Button(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = if (isDownloadingModel) {
+                                        ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    } else {
+                                        ButtonDefaults.buttonColors()
+                                    },
+                                    onClick = {
+                                        if (isDownloadingModel) {
+                                            downloadJob?.cancel()
+                                            downloadJob = null
+                                            isDownloadingModel = false
+                                            downloadError = false
+                                            downloadStatus = "已取消下载"
+                                            return@Button
+                                        }
+                                        isDownloadingModel = true
+                                        downloadError = false
+                                        downloadProgress = 0f
+                                        downloadJob = scope.launch {
+                                            runCatching {
+                                                SherpaTtsEngine.downloadAndInstallModel(
+                                                    context = context,
+                                                    onStatus = { s -> downloadStatus = s },
+                                                    onProgress = { p -> downloadProgress = p }
+                                                )
+                                            }.onSuccess {
+                                                isDownloadingModel = false
+                                                modelInstalled = true
+                                                modelSizeLabel = SherpaTtsEngine.getInstalledSizeLabel(context)
+                                                AudiobookController.setPreferLocalNeural(context, true)
+                                                downloadStatus = "安装成功！已自动启用本地离线神经语音"
+                                            }.onFailure { e ->
+                                                isDownloadingModel = false
+                                                if (e !is CancellationException) {
+                                                    downloadError = true
+                                                    downloadStatus = "下载失败：${e.message ?: "请检查网络后重试"}"
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    if (!isDownloadingModel) {
+                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(if (isDownloadingModel) "取消下载" else "应用内下载离线语音包 (${SherpaTtsEngine.MODEL_SIZE_LABEL})")
+                                }
+                            } else {
+                                // Toggle neural vs system + neural speaker chips + delete
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     TtsOptionChip(
-                                        text = "默认音色",
-                                        selected = state.selectedSystemVoice.isNullOrBlank(),
-                                        onClick = { AudiobookController.setSystemVoice(context, null) }
+                                        text = "使用离线神经语音",
+                                        selected = state.preferLocalNeural,
+                                        onClick = { AudiobookController.setPreferLocalNeural(context, true) }
                                     )
-                                    voices.take(12).forEach { v ->
-                                        TtsOptionChip(
-                                            text = v.label,
-                                            selected = state.selectedSystemVoice == v.name,
-                                            onClick = { AudiobookController.setSystemVoice(context, v.name) }
+                                    TtsOptionChip(
+                                        text = "仅用系统 TTS",
+                                        selected = !state.preferLocalNeural,
+                                        onClick = { AudiobookController.setPreferLocalNeural(context, false) }
+                                    )
+                                }
+
+                                if (state.preferLocalNeural) {
+                                    Text(
+                                        text = "选择本地神经主播（男声 / 女声）",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        SherpaTtsEngine.SPEAKERS.forEach { spk ->
+                                            TtsOptionChip(
+                                                text = spk.label,
+                                                selected = state.neuralSpeakerId == spk.id,
+                                                onClick = {
+                                                    AudiobookController.setNeuralSpeakerId(context, spk.id)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            SherpaTtsEngine.deleteModel(context)
+                                            modelInstalled = false
+                                            modelSizeLabel = "未下载"
+                                            downloadStatus = "已删除本地语音包"
+                                            downloadError = false
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.DeleteOutline,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.error
                                         )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("删除语音包", color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -265,24 +403,74 @@ fun TtsSettingsDialog(
                         }
                     }
 
-                    // Pitch
-                    Column {
-                        Text(
-                            text = "音调风格",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // System TTS fallback settings
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+                    if (isLoadingCatalog) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            listOf(0.85f to "沉稳偏低", 1.0f to "标准", 1.15f to "清亮偏高").forEach { (p, label) ->
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        }
+                    } else if (engines.isNotEmpty()) {
+                        Column {
+                            Text(
+                                text = "兜底系统语音引擎",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 TtsOptionChip(
-                                    text = label,
-                                    selected = state.pitch == p,
-                                    onClick = { AudiobookController.setPitch(p) }
+                                    text = "跟随系统默认",
+                                    selected = state.selectedSystemEngine.isNullOrBlank(),
+                                    onClick = { AudiobookController.setSystemEngine(context, null) }
                                 )
+                                engines.forEach { eng ->
+                                    TtsOptionChip(
+                                        text = eng.label,
+                                        selected = state.selectedSystemEngine == eng.packageName,
+                                        onClick = { AudiobookController.setSystemEngine(context, eng.packageName) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (voices.isNotEmpty()) {
+                            Column {
+                                Text(
+                                    text = "系统中文音色 (${voices.size})",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    TtsOptionChip(
+                                        text = "默认音色",
+                                        selected = state.selectedSystemVoice.isNullOrBlank(),
+                                        onClick = { AudiobookController.setSystemVoice(context, null) }
+                                    )
+                                    voices.take(10).forEach { v ->
+                                        TtsOptionChip(
+                                            text = v.label,
+                                            selected = state.selectedSystemVoice == v.name,
+                                            onClick = { AudiobookController.setSystemVoice(context, v.name) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

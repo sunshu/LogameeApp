@@ -44,6 +44,8 @@ data class AudiobookState(
     val speed: Float = 1.0f,
     val pitch: Float = 1.0f,
     val autoScroll: Boolean = true,
+    val preferLocalNeural: Boolean = true,
+    val neuralSpeakerId: Int = 66,
     val voice: AudiobookVoice = AudiobookVoice.XIAOXIAO,
     val selectedSystemEngine: String? = null,
     val selectedSystemVoice: String? = null,
@@ -68,6 +70,8 @@ object AudiobookController {
     private const val KEY_ENGINE = "tts_engine"
     private const val KEY_VOICE = "tts_voice"
     private const val KEY_AUTO_SCROLL = "tts_auto_scroll"
+    private const val KEY_PREFER_LOCAL_NEURAL = "tts_prefer_local_neural"
+    private const val KEY_NEURAL_SPEAKER_ID = "tts_neural_speaker_id"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -77,6 +81,8 @@ object AudiobookController {
     private var appContext: Context? = null
     private var prefsLoaded = false
     private var mediaPlayer: MediaPlayer? = null
+    private var previewPlayer: MediaPlayer? = null
+    private var previewJob: Job? = null
     private var systemTts: TextToSpeech? = null
     private var systemTtsReady = false
     private var currentTtsEnginePkg: String? = null
@@ -96,11 +102,15 @@ object AudiobookController {
         val savedEngine = prefs.getString(KEY_ENGINE, null)
         val savedVoice = prefs.getString(KEY_VOICE, null)
         val savedAutoScroll = prefs.getBoolean(KEY_AUTO_SCROLL, true)
+        val savedPreferLocalNeural = prefs.getBoolean(KEY_PREFER_LOCAL_NEURAL, true)
+        val savedNeuralSpeakerId = prefs.getInt(KEY_NEURAL_SPEAKER_ID, 66)
         _state.update {
             it.copy(
                 speed = savedSpeed,
                 pitch = savedPitch,
                 autoScroll = savedAutoScroll,
+                preferLocalNeural = savedPreferLocalNeural,
+                neuralSpeakerId = savedNeuralSpeakerId,
                 selectedSystemEngine = savedEngine,
                 selectedSystemVoice = savedVoice
             )
@@ -114,6 +124,8 @@ object AudiobookController {
             .putFloat(KEY_SPEED, cur.speed)
             .putFloat(KEY_PITCH, cur.pitch)
             .putBoolean(KEY_AUTO_SCROLL, cur.autoScroll)
+            .putBoolean(KEY_PREFER_LOCAL_NEURAL, cur.preferLocalNeural)
+            .putInt(KEY_NEURAL_SPEAKER_ID, cur.neuralSpeakerId)
             .putString(KEY_ENGINE, cur.selectedSystemEngine)
             .putString(KEY_VOICE, cur.selectedSystemVoice)
             .apply()
@@ -292,6 +304,43 @@ object AudiobookController {
         }
     }
 
+    fun setPreferLocalNeural(context: Context, enabled: Boolean) {
+        ensurePrefsLoaded(context)
+        if (_state.value.preferLocalNeural == enabled) return
+        val wasPlaying = _state.value.isPlaying
+        clearAudioCache()
+        _state.update {
+            it.copy(
+                preferLocalNeural = enabled,
+                activeEngineLabel = if (enabled && SherpaTtsEngine.isModelInstalled(context)) {
+                    "本地神经语音"
+                } else {
+                    "系统离线语音"
+                }
+            )
+        }
+        savePrefs()
+        if (wasPlaying) {
+            stopPlaybackOnly()
+            _state.update { it.copy(isPlaying = true, isBuffering = true) }
+            speakCurrent()
+        }
+    }
+
+    fun setNeuralSpeakerId(context: Context, speakerId: Int) {
+        ensurePrefsLoaded(context)
+        if (_state.value.neuralSpeakerId == speakerId) return
+        val wasPlaying = _state.value.isPlaying
+        clearAudioCache()
+        _state.update { it.copy(neuralSpeakerId = speakerId) }
+        savePrefs()
+        if (wasPlaying) {
+            stopPlaybackOnly()
+            _state.update { it.copy(isPlaying = true, isBuffering = true) }
+            speakCurrent()
+        }
+    }
+
     fun setVoice(voice: AudiobookVoice) {
         val wasPlaying = _state.value.isPlaying
         edgeFallbackActive = false
@@ -382,16 +431,75 @@ object AudiobookController {
 
     fun previewCurrentTts(context: Context) {
         ensurePrefsLoaded(context)
+        val cur = _state.value
+        val sampleText = "你好，欢迎使用逻辑帧离线神经听书。保持专注，持续精进。"
+        if (cur.preferLocalNeural && SherpaTtsEngine.isModelInstalled(context)) {
+            previewJob?.cancel()
+            releasePreviewPlayer()
+            previewJob = scope.launch {
+                val wavResult = runCatching {
+                    SherpaTtsEngine.synthesizeToWav(
+                        context = context.applicationContext,
+                        text = sampleText,
+                        speakerId = cur.neuralSpeakerId,
+                        speed = cur.speed
+                    )
+                }
+                wavResult.onSuccess { file ->
+                    try {
+                        val mp = MediaPlayer().apply {
+                            setAudioAttributes(
+                                AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            setDataSource(file.absolutePath)
+                            setOnCompletionListener {
+                                releasePreviewPlayer()
+                                runCatching { file.delete() }
+                            }
+                            setOnErrorListener { _, _, _ ->
+                                releasePreviewPlayer()
+                                runCatching { file.delete() }
+                                true
+                            }
+                            prepare()
+                            start()
+                        }
+                        previewPlayer = mp
+                    } catch (_: Throwable) {
+                        releasePreviewPlayer()
+                        previewWithSystemTts(context, sampleText)
+                    }
+                }.onFailure {
+                    previewWithSystemTts(context, sampleText)
+                }
+            }
+            return
+        }
+        previewWithSystemTts(context, sampleText)
+    }
+
+    private fun previewWithSystemTts(context: Context, text: String) {
         ensureSystemTts(context) { tts ->
             if (tts == null) return@ensureSystemTts
             applySystemTtsVoiceAndParams(tts)
             tts.speak(
-                "你好，欢迎使用逻辑帧听书功能。保持专注，持续精进。",
+                text,
                 TextToSpeech.QUEUE_FLUSH,
                 Bundle(),
                 "preview_${System.currentTimeMillis()}"
             )
         }
+    }
+
+    private fun releasePreviewPlayer() {
+        runCatching {
+            previewPlayer?.stop()
+            previewPlayer?.release()
+        }
+        previewPlayer = null
     }
 
     fun openSystemTtsSettings(context: Context) {
@@ -474,6 +582,41 @@ object AudiobookController {
 
         playJob?.cancel()
         playJob = scope.launch {
+            if (cur.preferLocalNeural && SherpaTtsEngine.isModelInstalled(ctx)) {
+                val cacheKey = "sherpa_${cur.currentIndex}_${cur.neuralSpeakerId}_${cur.speed}"
+                val cachedFile = prefetchedFiles[cacheKey]?.takeIf { it.exists() && it.length() > 128 }
+                val wavResult = if (cachedFile != null) {
+                    Result.success(cachedFile)
+                } else {
+                    runCatching {
+                        SherpaTtsEngine.synthesizeToWav(ctx, text, cur.neuralSpeakerId, cur.speed)
+                    }
+                }
+
+                if (!_state.value.isPlaying) return@launch
+
+                wavResult.onSuccess { file ->
+                    _state.update {
+                        it.copy(
+                            isBuffering = false,
+                            activeEngineLabel = "本地神经语音",
+                            statusHint = null
+                        )
+                    }
+                    playMp3File(file)
+                    prefetchNextLocalNeural(ctx, cur.currentIndex + 1, cur.neuralSpeakerId, cur.speed)
+                }.onFailure {
+                    _state.update {
+                        it.copy(
+                            activeEngineLabel = "系统离线语音",
+                            statusHint = null
+                        )
+                    }
+                    speakWithSystemTts(ctx, text)
+                }
+                return@launch
+            }
+
             val edgeVoice = cur.voice.edgeVoiceName
             if (cur.voice.isNeural && edgeVoice != null && !edgeFallbackActive) {
                 val cacheKey = "${cur.currentIndex}_${edgeVoice}_${cur.speed}"
@@ -511,6 +654,19 @@ object AudiobookController {
             } else {
                 _state.update { it.copy(activeEngineLabel = "系统离线语音") }
                 speakWithSystemTts(ctx, text)
+            }
+        }
+    }
+
+    private fun prefetchNextLocalNeural(context: Context, nextIndex: Int, speakerId: Int, speed: Float) {
+        val nextText = _state.value.paragraphs.getOrNull(nextIndex) ?: return
+        val cacheKey = "sherpa_${nextIndex}_${speakerId}_$speed"
+        if (prefetchedFiles.containsKey(cacheKey)) return
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch(Dispatchers.IO) {
+            runCatching {
+                val file = SherpaTtsEngine.synthesizeToWav(context, nextText, speakerId, speed)
+                prefetchedFiles[cacheKey] = file
             }
         }
     }
