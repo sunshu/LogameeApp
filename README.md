@@ -1,126 +1,39 @@
-<div align="center">
-  <img src="app/src/main/res/drawable-nodpi/ic_logamee_logo.png" alt="逻辑帧 Logo" width="88" />
-  <h1>逻辑帧 · LogameeApp</h1>
-  <p>
-    <strong><a href="https://www.logamee.com/">逻辑帧 Logic Frame</a></strong> 非官方 Android 原生复刻客户端<br />
-    基于 <b>Kotlin + Jetpack Compose + Material 3</b> 构建，专为移动端沉浸式阅读多模态 AI 数字教材而做
-  </p>
+# LogameeApp (Flutter 分支)
 
-  <p>
-    <a href="https://github.com/sunshu/LogameeApp/releases/latest">
-      <img src="https://img.shields.io/github/v/release/sunshu/LogameeApp?style=flat-square&color=264783&label=Latest%20Release" alt="Latest Release" />
-    </a>
-    <a href="https://github.com/sunshu/LogameeApp/actions/workflows/android-build.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/sunshu/LogameeApp/android-build.yml?style=flat-square&label=Android%20CI" alt="Android CI" />
-    </a>
-    <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
-    <img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.0" />
-    <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-  </p>
-</div>
+> **声明**：本项目为 **逻辑帧（Logic Frame）** 网站的第三方非官方复刻客户端，仅用于个人学习与移动端阅读体验探索。所有课程、文章与社区内容均来自逻辑帧官网，请访问官方网站支持正版服务：[https://www.logamee.com/](https://www.logamee.com/)
 
-> **声明**：本项目为面向 **逻辑帧（Logic Frame）** 的**非官方第三方复刻客户端**，仅用于个人学习与提升移动端阅读体验，与官方无隶属关系。所有教材、问答、博客及商标版权均归属逻辑帧官方所有。
->
-> **逻辑帧官方网站**：https://www.logamee.com/
+本分支（`flutter`）基于 **Flutter 3 + Dart + Material 3** 实现，支持 **Android 与 iOS 双端**。
 
----
+## 分支说明
 
-## 扫码下载体验
+| 分支 | 技术栈 | 目标平台 |
+| --- | --- | --- |
+| `main` | Kotlin + Jetpack Compose（原生） | Android |
+| `rn-expo` | React Native + Expo + TypeScript | Android / iOS |
+| `flutter`（当前） | Flutter 3 + Dart | Android / iOS |
 
-<table>
-  <tr>
-    <td align="center" width="210">
-      <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=https://github.com/sunshu/LogameeApp/releases/latest" alt="扫码下载最新版 APK" width="168" />
-    </td>
-    <td>
-      <h3>获取最新版正式签名 APK</h3>
-      <ul>
-        <li><b>最新版本页</b>：<a href="https://github.com/sunshu/LogameeApp/releases/latest">GitHub Latest Release</a>（产物自带版本号，如 <code>LogameeApp-v0.0.4-release.apk</code>）</li>
-        <li><b>历史版本</b>：<a href="https://github.com/sunshu/LogameeApp/releases">全部 Releases 归档</a></li>
-        <li><b>覆盖安装</b>：所有正式版均由同一签名密钥构建，新版本可直接覆盖升级，无需卸载。</li>
-      </ul>
-    </td>
-  </tr>
-</table>
+## 功能特性
 
----
+- **账号登录与访客浏览**：支持逻辑帧账号登录与持久化会话，并自动同步至 WebView；支持访客模式浏览公开教材、问答与博客。
+- **教材中心**：提供「我的教材」「多模态教材」「免费教材」切换，支持顶部继续学习快捷横幅与本地缓存优先加载。
+- **课程目录与沉浸阅读**：展示章节与学习进度、支持稍后阅读收藏与本课问答；阅读页自动同步登录态并优化移动端表格与代码块排版。
+- **问答社区与精选博客**：支持最新/热门排序、问题详情与回复查看，以及原生 Markdown 渲染的博客阅读体验。
+- **个人中心**：内置通知中心、稍后阅读列表、本地缓存清理与逻辑帧官网入口。
 
-## 应用截图
-
-<div align="center">
-  <table>
-    <tr>
-      <td align="center">
-        <img src="docs/screenshots/01-login.jpg" width="190" alt="登录页" /><br />
-        <sub><b>登录页</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/screenshots/02-my-courses.jpg" width="190" alt="我的教材" /><br />
-        <sub><b>我的教材与进度</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/screenshots/03-courses.jpg" width="190" alt="多模态教材" /><br />
-        <sub><b>多模态教材库</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/screenshots/04-qa-detail.jpg" width="190" alt="问答详情" /><br />
-        <sub><b>问答社区与讲师回复</b></sub>
-      </td>
-    </tr>
-    <tr>
-      <td align="center">
-        <img src="docs/screenshots/05-blog-list.jpg" width="190" alt="逻辑帧博客" /><br />
-        <sub><b>逻辑帧博客</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/screenshots/06-blog-detail.jpg" width="190" alt="博客正文" /><br />
-        <sub><b>原生 Markdown 阅读</b></sub>
-      </td>
-      <td align="center">
-        <img src="docs/screenshots/07-notifications.jpg" width="190" alt="消息中心" /><br />
-        <sub><b>消息通知中心</b></sub>
-      </td>
-      <td align="center">
-        <sub>持续迭代中…<br />支持横屏视频全屏与横向滚动表格</sub>
-      </td>
-    </tr>
-  </table>
-</div>
-
----
-
-## 核心特性
-
-| 模块 | 说明 |
-| :--- | :--- |
-| **教材与学习进度** | 支持「我的教材 / 多模态教材 / 免费教材」切换，展示学习进度条、上次阅读锚点与「最近学习」一键继续入口 |
-| **课程目录页** | 对齐逻辑帧课程目录体验：章节折叠手风琴、每章完成度统计、小节字数/时长与「视频 / 习题 / 试读」标签、课程答疑 Tab |
-| **沉浸式正文阅读** | WebView 无缝复用登录态，完整支持多模态教材正文、数学公式、代码高亮、交互课件、横向滚动表格与横屏全屏视频播放 |
-| **离线下载与稍后阅读** | 支持在课程目录手动按节或整章缓存图文教材，配合本地离线阅读器断网秒开；支持博客与问答加入「稍后阅读」书架 |
-| **问答与博客（原生）** | 问答列表（最新/热门）、结构化问答与讲师回复；博客列表与自研轻量 Compose Markdown 正文阅读器 |
-| **四层高速缓存** | SWR 内存+磁盘接口缓存 + OkHttp 30MB HTTP 缓存 + Coil 80MB 图片/SVG 缓存 + WebView 静态资源缓存，切 Tab 秒开、弱网可用，支持在「我的」页一键清理 |
-
----
-
-## 技术栈与本地构建
-
-- **UI**：Jetpack Compose + Material 3 + Navigation Compose
-- **网络与序列化**：Retrofit 2 + OkHttp 4 + `kotlinx.serialization`
-- **图片与存储**：Coil (`coil-compose` + `coil-svg`) + Jetpack DataStore
-- **环境要求**：Android Studio Ladybug+ / JDK 17+ / Android SDK 35
+## 本地运行
 
 ```bash
-# 本地编译 Debug APK（输出自动携带版本号：LogameeApp-v<versionName>-debug.apk）
-./gradlew assembleDebug
+flutter pub get
+flutter analyze
+flutter test
+flutter run
 ```
 
-输出目录：`app/build/outputs/apk/debug/`
+## CI/CD 自动构建（Android APK & iOS IPA）
 
----
+推送到 `flutter` 分支或在 GitHub Actions 手动触发 `Flutter Build (Android APK & iOS IPA)` 后，将自动产出：
 
-## CI/CD 自动打包与发版
+1. **Android APK**：`LogameeApp-flutter-v{version}.apk`（构建于 `ubuntu-latest`）。
+2. **iOS 未签名 IPA**：`LogameeApp-flutter-v{version}-ios-unsigned.ipa`（构建于 `macos-latest`，无需 Apple 开发者账号，可通过 AltStore / SideStore / Sideloadly / 爱思助手自签安装到 iPhone）。
 
-仓库通过 [.github/workflows/android-build.yml](.github/workflows/android-build.yml) 实现全自动构建与签名发布：
-
-- **推送 `main` / 手动触发**：使用 GitHub Secrets 中的正式签名密钥自动构建 `LogameeApp-v<version>-build<run>-release.apk` 并上传至 Actions Artifacts。
-- **推送版本标签**：执行 `git tag v0.0.5 && git push origin v0.0.5`，自动构建正式签名包 `LogameeApp-v0.0.5-release.apk`，发布 GitHub Release 并自动生成直链扫码二维码。
+如需构建正式签名的 iOS TestFlight / Ad-Hoc IPA，可配置 Apple 开发者证书与描述文件至 GitHub Secrets，并在 workflow 中启用签名导出。
