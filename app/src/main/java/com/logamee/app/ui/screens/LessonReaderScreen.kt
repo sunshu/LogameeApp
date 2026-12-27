@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +40,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -429,6 +431,40 @@ fun LessonReaderScreen(
         }
     }
 
+    val audiobookState by com.logamee.app.audio.AudiobookController.state.collectAsState()
+
+    fun startWebViewAudiobook() {
+        val wv = webViewRef ?: return
+        val js = """
+            (function() {
+              var root = document.querySelector('.typora-content, .markdown-body, .jinxiu-markdown, article, main') || document.body;
+              var nodes = root.querySelectorAll('h1, h2, h3, h4, p, li, blockquote');
+              var out = [];
+              for (var i = 0; i < nodes.length; i++) {
+                var el = nodes[i];
+                if (el.closest('pre, code, table, nav, button, header, footer, aside')) continue;
+                var txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                if (txt.length >= 2 && txt !== '阅读中') {
+                  out.push(txt);
+                }
+              }
+              return JSON.stringify(out);
+            })();
+        """.trimIndent()
+        wv.evaluateJavascript(js) { rawJson ->
+            val parsed = runCatching {
+                val unquoted = org.json.JSONTokener(rawJson).nextValue()?.toString().orEmpty()
+                val arr = org.json.JSONArray(unquoted)
+                List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
+            }.getOrDefault(emptyList())
+            com.logamee.app.audio.AudiobookController.start(
+                context = context,
+                title = pageTitle,
+                rawParagraphs = parsed
+            )
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         if (showTopBar) {
             Scaffold(
@@ -475,6 +511,23 @@ fun LessonReaderScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding()
             )
+        }
+
+        if (isLearningPage && !audiobookState.isVisible) {
+            androidx.compose.material3.SmallFloatingActionButton(
+                onClick = { startWebViewAudiobook() },
+                containerColor = com.logamee.app.ui.theme.LogicBlue,
+                contentColor = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 22.dp)
+            ) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Default.Headphones,
+                    contentDescription = "听书朗读"
+                )
+            }
         }
     }
 }

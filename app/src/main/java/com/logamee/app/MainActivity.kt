@@ -182,10 +182,15 @@ private fun LogameeRootApp(repository: LogameeRepository) {
         }
     ) { innerPadding ->
         val tabRoutes = remember { MainTab.entries.map { it.route }.toSet() }
-        NavHost(
-            navController = navController,
-            startDestination = startDestination,
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier = Modifier.fillMaxSize(),
             enterTransition = {
                 val targetRoute = targetState.destination.route
                 if (targetRoute in tabRoutes) {
@@ -421,6 +426,11 @@ private fun LogameeRootApp(repository: LogameeRepository) {
                     onBack = { navController.popBackStack() }
                 )
             }
+            }
+
+            com.logamee.app.ui.components.AudiobookPlayerBar(
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Visibility
@@ -279,6 +280,25 @@ fun BlogDetailScreen(
                         )
                     },
                     actions = {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val bodyMd = detail?.bodyMarkdown
+                        if (!bodyMd.isNullOrBlank()) {
+                            IconButton(onClick = {
+                                val paragraphs = com.logamee.app.audio.AudiobookController
+                                    .extractParagraphsFromMarkdown(bodyMd)
+                                com.logamee.app.audio.AudiobookController.start(
+                                    context = context,
+                                    title = detail?.title ?: initialTitle,
+                                    rawParagraphs = paragraphs
+                                )
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.Headphones,
+                                    contentDescription = "听书朗读",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         val savedItems by repository.offlineStore.readingLaterFlow.collectAsState()
                         val key = "blog:$slug"
                         val isSaved = savedItems.any { it.key == key }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,9 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.logamee.app.audio.AudiobookController
 import com.logamee.app.data.local.OfflineLessonMeta
 import com.logamee.app.data.repository.LogameeRepository
 import com.logamee.app.ui.components.MarkdownContent
@@ -52,6 +55,7 @@ fun OfflineReaderScreen(
     onBack: () -> Unit,
     onOpenOnline: (courseId: Int, lessonId: Int, title: String) -> Unit
 ) {
+    val context = LocalContext.current
     var meta by remember { mutableStateOf<OfflineLessonMeta?>(null) }
     var markdown by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -84,6 +88,19 @@ fun OfflineReaderScreen(
                         )
                     },
                     actions = {
+                        val md = markdown
+                        if (!md.isNullOrBlank()) {
+                            IconButton(onClick = {
+                                val paragraphs = AudiobookController.extractParagraphsFromMarkdown(md)
+                                AudiobookController.start(
+                                    context = context,
+                                    title = meta?.lessonTitle ?: "离线教材",
+                                    rawParagraphs = paragraphs
+                                )
+                            }) {
+                                Icon(Icons.Default.Headphones, contentDescription = "听书朗读")
+                            }
+                        }
                         TextButton(onClick = {
                             fontScale = when {
                                 fontScale < 0.95f -> 1.0f

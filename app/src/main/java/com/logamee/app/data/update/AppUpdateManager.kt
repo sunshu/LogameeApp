@@ -237,19 +237,30 @@ object AppUpdateManager {
     }
 
     private fun buildCiFallbackInfo(flavor: AppFlavor): AppUpdateInfo {
+        val defaultTag = when (flavor) {
+            AppFlavor.FLUTTER -> "flutter-v0.1.0"
+            AppFlavor.RN_EXPO -> "rn-v0.1.0"
+            AppFlavor.NATIVE -> "v${BuildConfig.VERSION_NAME}"
+        }
+        val defaultApkName = when (flavor) {
+            AppFlavor.FLUTTER -> "LogameeApp-flutter-v0.1.0.apk"
+            AppFlavor.RN_EXPO -> "LogameeApp-rn-v0.1.0.apk"
+            AppFlavor.NATIVE -> "LogameeApp-v${BuildConfig.VERSION_NAME}-release.apk"
+        }
+        val directUrl = "https://github.com/$REPO/releases/download/$defaultTag/$defaultApkName"
         return AppUpdateInfo(
             flavor = flavor,
-            tagName = "${flavor.branch} 分支",
+            tagName = defaultTag,
             versionName = "0.1.0",
-            title = "${flavor.label} CI 构建",
-            releaseNotes = "${flavor.label}（${flavor.subtitle}）暂未发布正式 Release 标签，或当前网络无法直连 GitHub API。\n\n" +
-                "点击下方按钮可前往 GitHub Actions 下载最新自动构建的 Android APK 与 iOS IPA 产物。",
+            title = "${flavor.label} $defaultTag",
+            releaseNotes = "${flavor.label}（${flavor.subtitle}）独立包名版本，可与原生版共存安装。\n\n" +
+                "点击下方按钮支持应用内镜像加速下载并安装；若最新构建刚触发尚未完成，也可前往 GitHub Actions 查看进度。",
             releasePageUrl = flavor.actionsUrl,
-            apkName = null,
-            apkDownloadUrl = null,
+            apkName = defaultApkName,
+            apkDownloadUrl = directUrl,
             apkSizeBytes = 0L,
-            hasUpdate = false,
-            isPublishedRelease = false
+            hasUpdate = true,
+            isPublishedRelease = true
         )
     }
 
