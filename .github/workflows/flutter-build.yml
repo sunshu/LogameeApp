@@ -3,7 +3,12 @@ name: Flutter Build (Android APK & iOS IPA)
 on:
   push:
     branches: [flutter]
+    tags:
+      - 'flutter-v*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   analyze-and-test:
@@ -68,3 +73,25 @@ jobs:
         with:
           name: LogameeApp-flutter-ios-unsigned-ipa
           path: dist/*.ipa
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-android, build-ios]
+    if: startsWith(github.ref, 'refs/tags/flutter-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: LogameeApp-flutter-*
+          merge-multiple: true
+          path: release-assets
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: "逻辑帧 Flutter 版 ${{ github.ref_name }}"
+          body: |
+            ### 逻辑帧 Flutter 跨平台版本（${{ github.ref_name }}）
+
+            - **Android**：下载 `.apk` 直接安装（独立包名 `com.logamee.logamee_app`，可与原生版共存）
+            - **iOS**：下载 `-ios-unsigned.ipa` 通过 AltStore / SideStore / Sideloadly / 爱思助手自签安装
+            - 支持在「我的 -> 检查版本更新」中切换原生 / Flutter / RN Expo 实现，并内置国内加速镜像下载通道
+          files: release-assets/*

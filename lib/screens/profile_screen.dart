@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/api_models.dart';
 import '../services/logamee_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/update_dialog.dart';
 import 'web_reader_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -142,6 +143,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: const Text('清理本地缓存'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _clearCache,
+                  ),
+                  const Divider(height: 1, color: AppColors.divider),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.system_update,
+                      color: AppColors.brandBlue,
+                    ),
+                    title: const Text('检查版本更新'),
+                    subtitle: const Text(
+                      '支持切换原生 / Flutter / RN 版 · 镜像加速',
+                      style: TextStyle(fontSize: 12, color: AppColors.muted),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const UpdateDialog(),
+                    ),
                   ),
                   const Divider(height: 1, color: AppColors.divider),
                   ListTile(
