@@ -45,6 +45,20 @@
 
 ---
 
+## 多技术栈分支
+
+本仓库提供三种不同技术栈的实现分支，满足 Android 原生体验与 Android / iOS 跨平台需求：
+
+| 分支 | 技术栈 | 支持平台 | 构建产物（GitHub Actions） |
+| :--- | :--- | :--- | :--- |
+| [`main`](https://github.com/sunshu/LogameeApp/tree/main)（当前） | Kotlin + Jetpack Compose（原生） | Android | 正式签名 Release APK（含 Releases 自动发版） |
+| [`rn-expo`](https://github.com/sunshu/LogameeApp/tree/rn-expo) | React Native + Expo SDK 52 + TypeScript | Android / iOS | Android APK + iOS 未签名 IPA（另支持 Expo Go 扫码真机运行） |
+| [`flutter`](https://github.com/sunshu/LogameeApp/tree/flutter) | Flutter 3 + Dart + Material 3 | Android / iOS | Android APK + iOS 未签名 IPA |
+
+> **iOS 安装说明**：`rn-expo` 与 `flutter` 分支均已配置基于 GitHub Actions `macos-latest` 的云端自动构建，无需 Apple 开发者账号即可产出未签名 `.ipa`（可在 [Actions 页面](https://github.com/sunshu/LogameeApp/actions) 下载后使用 AltStore / SideStore / Sideloadly / 爱思助手自签安装到 iPhone）；若拥有 Apple 开发者账号，配置证书与描述文件后即可构建正式签名包。
+
+---
+
 ## 应用截图
 
 <div align="center">
