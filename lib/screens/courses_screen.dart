@@ -477,8 +477,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
   Widget _coverImage(String? url) {
     if (url == null) {
       return Container(
-        width: 82,
-        height: 106,
+        width: 112,
+        height: 68,
         decoration: BoxDecoration(
           color: AppColors.brandBlueSoft,
           borderRadius: BorderRadius.circular(10),
@@ -490,12 +490,12 @@ class _CoursesScreenState extends State<CoursesScreen> {
       borderRadius: BorderRadius.circular(10),
       child: Image.network(
         url,
-        width: 82,
-        height: 106,
+        width: 112,
+        height: 68,
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => Container(
-          width: 82,
-          height: 106,
+          width: 112,
+          height: 68,
           color: AppColors.brandBlueSoft,
           child: const Icon(Icons.menu_book_outlined, color: AppColors.brandBlue),
         ),

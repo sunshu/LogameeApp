@@ -1,7 +1,7 @@
 name: logamee_app
 description: "逻辑帧 (Logic Frame) Flutter 跨平台客户端 (Android & iOS)"
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.5.0

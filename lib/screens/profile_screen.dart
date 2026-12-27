@@ -1,9 +1,23 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/api_models.dart';
 import '../services/logamee_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/update_dialog.dart';
 import 'web_reader_screen.dart';
+
+const List<String> _kMotivationalQuotes = [
+  '行而不辍，未来可期。',
+  '把复杂问题拆小，每天推进一点点。',
+  '代码写的是逻辑，沉淀的是思维。',
+  '慢一点没关系，只要方向是对的。',
+  '保持好奇，持续精进。',
+  '真正的高手，都是把基础练到极致的人。',
+  '今天多懂一个原理，明天少踩十个坑。',
+  '与其焦虑未来，不如专注当下这一节。',
+  '静下心来读透一页，胜过走马观花十篇。',
+  '热爱可抵岁月漫长，专注能破万难。',
+];
 
 class ProfileScreen extends StatefulWidget {
   final UserProfile? user;
@@ -23,6 +37,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   List<ReadingLaterItem> _bookmarks = [];
+  int _quoteIndex = Random().nextInt(_kMotivationalQuotes.length);
 
   @override
   void initState() {
@@ -57,12 +72,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.isLoggedIn
-        ? (widget.user?.displayName ?? '逻辑帧用户')
-        : '访客模式';
+    final quote = _kMotivationalQuotes[_quoteIndex];
     final sub = widget.isLoggedIn
-        ? '${widget.user?.roleLabel ?? '学习者'} · Lv.${widget.user?.level ?? 1} · EXP ${widget.user?.totalExp ?? 0}'
-        : '登录以同步课程与阅读进度';
+        ? '累计经验 ${widget.user?.totalExp ?? 0} EXP · 轻触换一句'
+        : '登录以同步课程与阅读进度 · 轻触换一句';
 
     return Scaffold(
       appBar: AppBar(title: const Text('我的')),
@@ -72,51 +85,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppColors.brandBlue,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: Colors.white.withValues(alpha: 0.22),
-                    child: Text(
-                      name.isNotEmpty ? name.substring(0, 1).toUpperCase() : '访',
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => setState(() {
+                _quoteIndex = (_quoteIndex + 1) % _kMotivationalQuotes.length;
+              }),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppColors.brandBlue, AppColors.brandBlueDeep],
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      quote,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 22,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
+                        height: 1.4,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          sub,
-                          style: const TextStyle(
-                            color: Color(0xFFCBD5E1),
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 8),
+                    Text(
+                      sub,
+                      style: const TextStyle(
+                        color: Color(0xFFCBD5E1),
+                        fontSize: 12.5,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -124,51 +127,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
               margin: EdgeInsets.zero,
               child: Column(
                 children: [
-                  ListTile(
-                    leading: const Icon(
-                      Icons.notifications_outlined,
-                      color: AppColors.brandBlue,
-                    ),
-                    title: const Text('通知中心'),
-                    trailing: const Icon(Icons.chevron_right),
+                  _settingsRow(
+                    title: '消息通知中心',
+                    subtitle: '课程更新、答疑回复与站内公告',
                     onTap: () =>
                         _openWeb('$kBaseWebUrl/notifications', '通知中心'),
                   ),
-                  const Divider(height: 1, color: AppColors.divider),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.delete_outline,
-                      color: AppColors.brandBlue,
-                    ),
-                    title: const Text('清理本地缓存'),
-                    trailing: const Icon(Icons.chevron_right),
+                  const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.divider),
+                  _settingsRow(
+                    title: '清理本地缓存',
+                    subtitle: '清理本地接口与列表缓存',
                     onTap: _clearCache,
                   ),
-                  const Divider(height: 1, color: AppColors.divider),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.system_update,
-                      color: AppColors.brandBlue,
-                    ),
-                    title: const Text('检查版本更新'),
-                    subtitle: const Text(
-                      '支持切换原生 / Flutter / RN 版 · 镜像加速',
-                      style: TextStyle(fontSize: 12, color: AppColors.muted),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
+                  const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.divider),
+                  _settingsRow(
+                    title: '检查版本更新',
+                    subtitle: '支持切换原生 / Flutter / RN 版 · Cloudflare 加速',
                     onTap: () => showDialog<void>(
                       context: context,
                       builder: (_) => const UpdateDialog(),
                     ),
                   ),
-                  const Divider(height: 1, color: AppColors.divider),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.public,
-                      color: AppColors.brandBlue,
-                    ),
-                    title: const Text('访问逻辑帧官网'),
-                    trailing: const Icon(Icons.open_in_new, size: 18),
+                  const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.divider),
+                  _settingsRow(
+                    title: '访问逻辑帧官网',
+                    subtitle: 'https://www.logamee.com/',
                     onTap: () => _openWeb(kBaseWebUrl, '逻辑帧官网'),
                   ),
                 ],
@@ -257,13 +240,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 16),
             const Center(
               child: Text(
-                'LogameeApp · Flutter · v0.1.0',
+                'LogameeApp · Flutter · v0.1.1',
                 style: TextStyle(fontSize: 12, color: AppColors.muted),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _settingsRow({
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: AppColors.ink,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(fontSize: 12, color: AppColors.muted),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+      onTap: onTap,
     );
   }
 }

@@ -98,9 +98,36 @@ class MarkdownView extends StatelessWidget {
           widgets.add(
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.network(url, fit: BoxFit.contain),
+              child: GestureDetector(
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => Dialog.fullscreen(
+                    backgroundColor: Colors.black,
+                    child: Stack(
+                      children: [
+                        Center(
+                          child: InteractiveViewer(
+                            minScale: 1.0,
+                            maxScale: 5.0,
+                            child: Image.network(url, fit: BoxFit.contain),
+                          ),
+                        ),
+                        Positioned(
+                          top: 40,
+                          right: 16,
+                          child: IconButton(
+                            icon: const Icon(Icons.close, color: Colors.white),
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.network(url, fit: BoxFit.contain),
+                ),
               ),
             ),
           );

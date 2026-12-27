@@ -14,7 +14,10 @@ class QaListScreen extends StatefulWidget {
 class _QaListScreenState extends State<QaListScreen> {
   String _sortBy = 'latest';
   List<QaQuestion> _items = [];
+  int _page = 1;
+  bool _hasMore = true;
   bool _loading = true;
+  bool _loadingMore = false;
 
   @override
   void initState() {
@@ -31,10 +34,12 @@ class _QaListScreenState extends State<QaListScreen> {
       }
     }
     try {
-      final data = await svc.fetchQaQuestions(_sortBy);
+      final data = await svc.fetchQaQuestions(_sortBy, page: 1, limit: 20);
       if (mounted) {
         setState(() {
           _items = data;
+          _page = 1;
+          _hasMore = data.length >= 15;
           _loading = false;
         });
       }
@@ -43,10 +48,37 @@ class _QaListScreenState extends State<QaListScreen> {
     }
   }
 
+  Future<void> _loadMore() async {
+    if (_loadingMore || _loading || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final nextPage = _page + 1;
+      final more = await LogameeService.instance
+          .fetchQaQuestions(_sortBy, page: nextPage, limit: 20);
+      if (mounted) {
+        setState(() {
+          if (more.isEmpty) {
+            _hasMore = false;
+          } else {
+            final existing = _items.map((e) => e.id).toSet();
+            _items = [..._items, ...more.where((e) => !existing.contains(e.id))];
+            _page = nextPage;
+            _hasMore = more.length >= 15;
+          }
+          _loadingMore = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
   void _changeSort(String value) {
     if (_sortBy == value) return;
     setState(() {
       _sortBy = value;
+      _page = 1;
+      _hasMore = true;
       _loading = true;
     });
     _load(fromCache: true);
@@ -89,9 +121,39 @@ class _QaListScreenState extends State<QaListScreen> {
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.all(16),
-                    itemCount: _items.length,
+                    itemCount: _items.length + 1,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (_, i) {
+                      if (i == _items.length) {
+                        if (_hasMore && !_loadingMore) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            _loadMore();
+                          });
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Center(
+                            child: _loadingMore
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : _hasMore
+                                    ? OutlinedButton(
+                                        onPressed: _loadMore,
+                                        child: const Text('加载更多'),
+                                      )
+                                    : const Text(
+                                        '已加载全部问答',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.muted,
+                                        ),
+                                      ),
+                          ),
+                        );
+                      }
                       final q = _items[i];
                       return InkWell(
                         borderRadius: BorderRadius.circular(14),
