@@ -6,22 +6,43 @@ import android.webkit.WebView
 import com.logamee.app.BuildConfig
 import com.tencent.bugly.crashreport.BuglyLog
 import com.tencent.bugly.crashreport.CrashReport
+import java.util.UUID
 
 object BuglyReporter {
     private const val BUGLY_APP_ID = "a37470baaa"
+    private const val BUGLY_HTTPS_URL = "https://android.bugly.qq.com/rqd/async"
+    private const val PREFS_NAME = "logamee_telemetry"
+    private const val KEY_ANON_DEVICE_ID = "anon_device_id"
 
     @Volatile
     private var initialized = false
+
+    private fun getOrCreateDeviceId(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getString(KEY_ANON_DEVICE_ID, null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = "lf_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        prefs.edit().putString(KEY_ANON_DEVICE_ID, created).apply()
+        return created
+    }
 
     fun init(context: Context) {
         if (initialized) return
         val appCtx = context.applicationContext
         runCatching {
+            val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
+            val anonId = getOrCreateDeviceId(appCtx)
+
+            // Force HTTPS upload endpoint so Android 9+ cleartext policy never blocks telemetry
+            CrashReport.setServerUrl(BUGLY_HTTPS_URL)
+            CrashReport.setDeviceId(appCtx, anonId)
+            CrashReport.setDeviceModel(appCtx, deviceModel)
+
             val strategy = CrashReport.UserStrategy(appCtx).apply {
                 appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                 appChannel = "github_release"
                 appPackageName = appCtx.packageName
-                deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
+                this.deviceModel = deviceModel
                 isUploadProcess = true
             }
             CrashReport.initCrashReport(appCtx, BUGLY_APP_ID, BuildConfig.DEBUG, strategy)
@@ -37,6 +58,8 @@ object BuglyReporter {
             if (!webViewPkg.isNullOrBlank()) {
                 CrashReport.putUserData(appCtx, "webview_pkg", webViewPkg)
             }
+            // Immediately flush startup/active-user telemetry to Bugly
+            CrashReport.uploadUserInfo()
             initialized = true
         }
     }
