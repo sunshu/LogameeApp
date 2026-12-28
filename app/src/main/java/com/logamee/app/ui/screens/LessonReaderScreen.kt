@@ -337,6 +337,16 @@ fun LessonReaderScreen(
                 androidx.compose.runtime.key(webReloadKey) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
+                        onRelease = { wv ->
+                            if (webViewRef === wv) {
+                                webViewRef = null
+                            }
+                            runCatching {
+                                wv.stopLoading()
+                                (wv.parent as? ViewGroup)?.removeView(wv)
+                                wv.destroy()
+                            }
+                        },
                         factory = { ctx ->
                             WebView(ctx).apply {
                                 layoutParams = ViewGroup.LayoutParams(
@@ -363,8 +373,14 @@ fun LessonReaderScreen(
                                     object {
                                         @android.webkit.JavascriptInterface
                                         fun openImage(url: String?) {
-                                            if (!url.isNullOrBlank()) {
-                                                post { viewerImageUrl = url }
+                                            if (url.isNullOrBlank()) return
+                                            val trimmed = url.trim()
+                                            if (!trimmed.startsWith("https://")) return
+                                            post {
+                                                val pageUrl = this@apply.url.orEmpty()
+                                                if (pageUrl.startsWith(NetworkModule.WEB_BASE_URL)) {
+                                                    viewerImageUrl = trimmed
+                                                }
                                             }
                                         }
                                     },
@@ -408,7 +424,24 @@ fun LessonReaderScreen(
                                             onBack()
                                             return true
                                         }
-                                        return !url.startsWith("http://") && !url.startsWith("https://")
+                                        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                                            return true
+                                        }
+                                        val host = request.url?.host.orEmpty().lowercase()
+                                        val isInternal = host == "www.logamee.com" ||
+                                            host == "logamee.com" ||
+                                            host.endsWith(".logamee.com")
+                                        if (!isInternal && request.isForMainFrame) {
+                                            runCatching {
+                                                val intent = android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    request.url
+                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                ctx.startActivity(intent)
+                                            }
+                                            return true
+                                        }
+                                        return false
                                     }
 
                                     override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -477,6 +510,13 @@ fun LessonReaderScreen(
                                             "WebViewRenderGone",
                                             "didCrash=$crashed url=$targetUrl"
                                         )
+                                        if (webViewRef === view) {
+                                            webViewRef = null
+                                        }
+                                        runCatching {
+                                            (view?.parent as? ViewGroup)?.removeView(view)
+                                            view?.destroy()
+                                        }
                                         webErrorMessage = "网页渲染进程意外中断，请点击重新加载"
                                         return true
                                     }

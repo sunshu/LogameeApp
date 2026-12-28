@@ -336,8 +336,9 @@ object AppUpdateManager {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         updatesDir.listFiles()?.forEach { it.delete() }
 
-        val fileName = updateInfo.apkName?.takeIf { it.endsWith(".apk", ignoreCase = true) }
+        val rawName = updateInfo.apkName?.takeIf { it.endsWith(".apk", ignoreCase = true) }
             ?: "LogameeApp-${updateInfo.tagName}-release.apk"
+        val fileName = File(rawName).name
         val outFile = File(updatesDir, fileName)
 
         val candidates = buildDownloadCandidates(rawUrl, preferMirror)
@@ -349,7 +350,7 @@ object AppUpdateManager {
             } else {
                 "国内加速镜像 ${index + 1}"
             }
-            onChannelChanged(channelLabel)
+            withContext(Dispatchers.Main) { onChannelChanged(channelLabel) }
 
             val request = Request.Builder()
                 .url(candidateUrl)
@@ -364,28 +365,44 @@ object AppUpdateManager {
                     }
                     val body = resp.body ?: error("响应体为空")
                     val total = body.contentLength().takeIf { it > 0L } ?: updateInfo.apkSizeBytes
+                    var lastReported = -1f
                     body.byteStream().use { input ->
                         FileOutputStream(outFile).use { output ->
                             val buffer = ByteArray(16 * 1024)
                             var downloaded = 0L
                             var read: Int
                             while (input.read(buffer).also { read = it } != -1) {
-                                if (!kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.isActive) {
-                                    call.cancel()
-                                    outFile.delete()
-                                    throw kotlinx.coroutines.CancellationException("已取消下载")
+                                kotlinx.coroutines.currentCoroutineContext().let { ctx ->
+                                    if (ctx[kotlinx.coroutines.Job]?.isActive == false) {
+                                        call.cancel()
+                                        outFile.delete()
+                                        throw kotlinx.coroutines.CancellationException("已取消下载")
+                                    }
                                 }
                                 output.write(buffer, 0, read)
                                 downloaded += read
                                 if (total > 0L) {
-                                    onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                                    val p = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                    if (kotlin.math.abs(p - lastReported) >= 0.01f) {
+                                        lastReported = p
+                                        withContext(Dispatchers.Main) { onProgress(p) }
+                                    }
                                 }
                             }
                             output.flush()
                         }
                     }
                 }
-                onProgress(1f)
+                // Verify downloaded file is a valid ZIP/APK archive (magic bytes 'PK')
+                val isValidApk = outFile.exists() && outFile.length() > 1024L && runCatching {
+                    outFile.inputStream().use { ins ->
+                        ins.read() == 0x50 && ins.read() == 0x4B
+                    }
+                }.getOrDefault(false)
+                if (!isValidApk) {
+                    error("下载文件校验失败（非有效 APK 安装包）")
+                }
+                withContext(Dispatchers.Main) { onProgress(1f) }
                 return@withContext outFile
             } catch (e: kotlinx.coroutines.CancellationException) {
                 call.cancel()
@@ -408,7 +425,7 @@ object AppUpdateManager {
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(settingsIntent)
+            runCatching { context.startActivity(settingsIntent) }
             return false
         }
 
@@ -422,15 +439,17 @@ object AppUpdateManager {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
-        return true
+        return runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     fun openInBrowser(context: Context, url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
     }
 
     internal fun normalizeVersion(raw: String): String =

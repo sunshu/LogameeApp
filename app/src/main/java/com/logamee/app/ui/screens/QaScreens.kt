@@ -81,21 +81,27 @@ fun QaListScreen(
     var isLoadingMore by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    var loadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun load(sort: String) {
-        scope.launch {
+        loadJob?.cancel()
+        loadJob = scope.launch {
             errorMsg = null
             page = 1
             hasMore = true
             repository.getCachedQaQuestions(sort)?.let { questions = it }
             isRefreshing = true
-            runCatching { repository.getQaQuestions(page = 1, sortBy = sort) }
-                .onSuccess { list ->
-                    questions = list
-                    hasMore = list.size >= 15
-                }
-                .onFailure { if (questions.isEmpty()) errorMsg = it.message ?: "加载失败" }
-            isRefreshing = false
+            try {
+                val list = repository.getQaQuestions(page = 1, sortBy = sort)
+                questions = list
+                hasMore = list.size >= 15
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (questions.isEmpty()) errorMsg = e.message ?: "加载失败"
+            } finally {
+                isRefreshing = false
+            }
         }
     }
 

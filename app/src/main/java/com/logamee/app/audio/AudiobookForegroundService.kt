@@ -20,7 +20,13 @@ class AudiobookForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        ensureChannel()
+        isRunning = true
+        ensureChannel(this)
+    }
+
+    override fun onDestroy() {
+        isRunning = false
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -37,16 +43,26 @@ class AudiobookForegroundService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_TOGGLE -> {
+                if (AudiobookController.state.value.paragraphs.isEmpty()) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 AudiobookController.togglePlayPause(applicationContext)
             }
             ACTION_NEXT -> {
+                if (AudiobookController.state.value.paragraphs.isEmpty()) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 AudiobookController.next(applicationContext)
             }
             else -> {
                 val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "逻辑帧听书" }
                 val subtitle = intent?.getStringExtra(EXTRA_SUBTITLE).orEmpty().ifBlank { "正在朗读…" }
                 val isPlaying = intent?.getBooleanExtra(EXTRA_PLAYING, true) ?: true
-                val notification = buildNotification(title, subtitle, isPlaying)
+                val notification = buildNotification(this, title, subtitle, isPlaying)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
                         NOTIFICATION_ID,
@@ -61,67 +77,6 @@ class AudiobookForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "逻辑帧听书播放",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "后台听书朗读控制"
-                    setSound(null, null)
-                }
-                nm.createNotificationChannel(channel)
-            }
-        }
-    }
-
-    private fun buildNotification(title: String, subtitle: String, isPlaying: Boolean): Notification {
-        val openIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val togglePending = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, AudiobookForegroundService::class.java).setAction(ACTION_TOGGLE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val nextPending = PendingIntent.getService(
-            this,
-            2,
-            Intent(this, AudiobookForegroundService::class.java).setAction(ACTION_NEXT),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val stopPending = PendingIntent.getService(
-            this,
-            3,
-            Intent(this, AudiobookForegroundService::class.java).setAction(ACTION_NOTIFICATION_CLOSE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_logamee_logo)
-            .setContentTitle(title)
-            .setContentText(subtitle)
-            .setContentIntent(openIntent)
-            .setOngoing(isPlaying)
-            .setOnlyAlertOnce(true)
-            .addAction(0, if (isPlaying) "暂停" else "继续", togglePending)
-            .addAction(0, "下一段", nextPending)
-            .addAction(0, "关闭", stopPending)
-            .build()
-    }
-
     companion object {
         private const val CHANNEL_ID = "logamee_audiobook"
         private const val NOTIFICATION_ID = 4201
@@ -133,12 +88,89 @@ class AudiobookForegroundService : Service() {
         private const val EXTRA_SUBTITLE = "extra_subtitle"
         private const val EXTRA_PLAYING = "extra_playing"
 
+        @Volatile
+        private var isRunning = false
+
+        private fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        "逻辑帧听书播放",
+                        NotificationManager.IMPORTANCE_LOW
+                    ).apply {
+                        description = "后台听书朗读控制"
+                        setSound(null, null)
+                    }
+                    nm.createNotificationChannel(channel)
+                }
+            }
+        }
+
+        private fun buildNotification(
+            context: Context,
+            title: String,
+            subtitle: String,
+            isPlaying: Boolean
+        ): Notification {
+            val openIntent = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val togglePending = PendingIntent.getService(
+                context,
+                1,
+                Intent(context, AudiobookForegroundService::class.java).setAction(ACTION_TOGGLE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val nextPending = PendingIntent.getService(
+                context,
+                2,
+                Intent(context, AudiobookForegroundService::class.java).setAction(ACTION_NEXT),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val stopPending = PendingIntent.getService(
+                context,
+                3,
+                Intent(context, AudiobookForegroundService::class.java).setAction(ACTION_NOTIFICATION_CLOSE),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_logamee_logo)
+                .setContentTitle(title)
+                .setContentText(subtitle)
+                .setContentIntent(openIntent)
+                .setOngoing(isPlaying)
+                .setOnlyAlertOnce(true)
+                .addAction(0, if (isPlaying) "暂停" else "继续", togglePending)
+                .addAction(0, "下一段", nextPending)
+                .addAction(0, "关闭", stopPending)
+                .build()
+        }
+
         fun updateNotification(context: Context, title: String, subtitle: String, isPlaying: Boolean) {
             runCatching {
+                ensureChannel(context)
+                // If already running or pausing/finishing in background, update notification directly
+                // without calling startForegroundService() (avoids ForegroundServiceStartNotAllowedException on API 31+)
+                if (isRunning || !isPlaying) {
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    nm.notify(NOTIFICATION_ID, buildNotification(context, title, subtitle, isPlaying))
+                    return
+                }
                 val intent = Intent(context, AudiobookForegroundService::class.java).apply {
                     putExtra(EXTRA_TITLE, title)
                     putExtra(EXTRA_SUBTITLE, subtitle)
-                    putExtra(EXTRA_PLAYING, isPlaying)
+                    putExtra(EXTRA_PLAYING, true)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
@@ -150,9 +182,10 @@ class AudiobookForegroundService : Service() {
 
         fun stop(context: Context) {
             runCatching {
-                context.startService(
-                    Intent(context, AudiobookForegroundService::class.java).setAction(ACTION_STOP)
-                )
+                isRunning = false
+                context.stopService(Intent(context, AudiobookForegroundService::class.java))
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(NOTIFICATION_ID)
             }
         }
     }

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -83,20 +84,33 @@ class OfflineStore(context: Context) {
         return File(imagesDir, "$md5.$ext")
     }
 
+    private val indexMutex = kotlinx.coroutines.sync.Mutex()
+
+    private fun atomicWrite(target: File, content: String) {
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeText(content)
+        if (!tmp.renameTo(target)) {
+            target.writeText(content)
+            tmp.delete()
+        }
+    }
+
     private fun lessonMarkdownFile(lessonId: Int): File = File(rootDir, "lesson_$lessonId.md")
 
     suspend fun saveLesson(meta: OfflineLessonMeta, markdown: String) = withContext(Dispatchers.IO) {
         val mdFile = lessonMarkdownFile(meta.lessonId)
-        mdFile.writeText(markdown)
+        atomicWrite(mdFile, markdown)
         val updatedMeta = meta.copy(
             savedAt = System.currentTimeMillis(),
             sizeBytes = mdFile.length()
         )
-        val updatedList = (_lessons.value.filterNot { it.lessonId == meta.lessonId } + updatedMeta)
-            .sortedByDescending { it.savedAt }
-        lessonsIndexFile.writeText(json.encodeToString(updatedList))
-        _lessons.value = updatedList
-        _downloadedIds.value = updatedList.map { it.lessonId }.toSet()
+        indexMutex.withLock {
+            val updatedList = (_lessons.value.filterNot { it.lessonId == meta.lessonId } + updatedMeta)
+                .sortedByDescending { it.savedAt }
+            atomicWrite(lessonsIndexFile, json.encodeToString(updatedList))
+            _lessons.value = updatedList
+            _downloadedIds.value = updatedList.map { it.lessonId }.toSet()
+        }
     }
 
     suspend fun loadLessonMarkdown(lessonId: Int): Pair<OfflineLessonMeta, String>? = withContext(Dispatchers.IO) {
@@ -107,37 +121,45 @@ class OfflineStore(context: Context) {
     }
 
     suspend fun deleteLesson(lessonId: Int) = withContext(Dispatchers.IO) {
-        lessonMarkdownFile(lessonId).delete()
-        val updated = _lessons.value.filterNot { it.lessonId == lessonId }
-        lessonsIndexFile.writeText(json.encodeToString(updated))
-        _lessons.value = updated
-        _downloadedIds.value = updated.map { it.lessonId }.toSet()
+        indexMutex.withLock {
+            lessonMarkdownFile(lessonId).delete()
+            val updated = _lessons.value.filterNot { it.lessonId == lessonId }
+            atomicWrite(lessonsIndexFile, json.encodeToString(updated))
+            _lessons.value = updated
+            _downloadedIds.value = updated.map { it.lessonId }.toSet()
+        }
     }
 
     suspend fun toggleReadingLater(item: ReadingLaterItem): Boolean = withContext(Dispatchers.IO) {
-        val exists = _readingLater.value.any { it.key == item.key }
-        val updated = if (exists) {
-            _readingLater.value.filterNot { it.key == item.key }
-        } else {
-            (listOf(item.copy(savedAt = System.currentTimeMillis())) + _readingLater.value)
+        indexMutex.withLock {
+            val exists = _readingLater.value.any { it.key == item.key }
+            val updated = if (exists) {
+                _readingLater.value.filterNot { it.key == item.key }
+            } else {
+                (listOf(item.copy(savedAt = System.currentTimeMillis())) + _readingLater.value)
+            }
+            atomicWrite(readingLaterFile, json.encodeToString(updated))
+            _readingLater.value = updated
+            !exists
         }
-        readingLaterFile.writeText(json.encodeToString(updated))
-        _readingLater.value = updated
-        !exists
     }
 
     suspend fun removeReadingLater(key: String) = withContext(Dispatchers.IO) {
-        val updated = _readingLater.value.filterNot { it.key == key }
-        readingLaterFile.writeText(json.encodeToString(updated))
-        _readingLater.value = updated
+        indexMutex.withLock {
+            val updated = _readingLater.value.filterNot { it.key == key }
+            atomicWrite(readingLaterFile, json.encodeToString(updated))
+            _readingLater.value = updated
+        }
     }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        rootDir.listFiles()?.forEach { it.deleteRecursively() }
-        imagesDir.mkdirs()
-        _lessons.value = emptyList()
-        _downloadedIds.value = emptySet()
-        _readingLater.value = emptyList()
+        indexMutex.withLock {
+            rootDir.listFiles()?.forEach { it.deleteRecursively() }
+            imagesDir.mkdirs()
+            _lessons.value = emptyList()
+            _downloadedIds.value = emptySet()
+            _readingLater.value = emptyList()
+        }
     }
 
     suspend fun totalOfflineBytes(): Long = withContext(Dispatchers.IO) {

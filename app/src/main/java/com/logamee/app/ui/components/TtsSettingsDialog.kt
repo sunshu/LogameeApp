@@ -149,10 +149,12 @@ fun TtsSettingsDialog(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable {
-                                        SherpaTtsEngine.deleteModel(context)
-                                        modelInstalled = false
-                                        statusText = null
-                                        isError = false
+                                        scope.launch {
+                                            SherpaTtsEngine.deleteModel(context)
+                                            modelInstalled = false
+                                            statusText = null
+                                            isError = false
+                                        }
                                     }
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             )

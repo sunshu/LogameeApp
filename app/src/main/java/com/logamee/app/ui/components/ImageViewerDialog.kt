@@ -222,20 +222,28 @@ fun ImageViewerDialog(
     }
 }
 
+private val sharedImageDownloadClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+}
+
 private suspend fun saveImageToGallery(context: Context, imageUrl: String): Boolean =
     withContext(Dispatchers.IO) {
         runCatching {
-            val client = OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .build()
-            val req = Request.Builder()
-                .url(imageUrl)
-                .header("Referer", "https://www.logamee.com/")
-                .build()
-            val bytes = client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                resp.body?.bytes() ?: error("Empty body")
+            val bytes = if (imageUrl.startsWith("file://")) {
+                val path = android.net.Uri.parse(imageUrl).path ?: error("Invalid file URI")
+                File(path).readBytes()
+            } else {
+                val req = Request.Builder()
+                    .url(imageUrl)
+                    .header("Referer", "https://www.logamee.com/")
+                    .build()
+                sharedImageDownloadClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                    resp.body?.bytes() ?: error("Empty body")
+                }
             }
             val ext = when {
                 imageUrl.contains(".png", ignoreCase = true) -> "png"

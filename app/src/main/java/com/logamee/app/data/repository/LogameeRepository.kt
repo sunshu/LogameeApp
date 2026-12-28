@@ -97,11 +97,23 @@ class LogameeRepository(
         cacheStore.clearAll()
         offlineStore.clearAll()
         webAuthSyncedInSession = false
+        clearWebViewAuthStorage()
     }
 
     suspend fun clearSessionOnly() {
         tokenStore.clear()
         webAuthSyncedInSession = false
+        clearWebViewAuthStorage()
+    }
+
+    private fun clearWebViewAuthStorage() {
+        runCatching {
+            android.webkit.CookieManager.getInstance().apply {
+                removeAllCookies(null)
+                flush()
+            }
+            android.webkit.WebStorage.getInstance().deleteAllData()
+        }
     }
 
     suspend fun getCacheSizeLabel(): String {
@@ -109,16 +121,20 @@ class LogameeRepository(
         return when {
             bytes < 1024L -> "$bytes B"
             bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
-            else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+            else -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
         }
     }
 
     suspend fun clearAllCaches() {
         cacheStore.clearAll()
         runCatching {
-            context.cacheDir.listFiles()?.forEach { file ->
-                if (file.name == "http_cache" || file.name == "image_cache" || file.name == "api_json_cache") {
-                    file.deleteRecursively()
+            val loader = coil.Coil.imageLoader(context)
+            loader.memoryCache?.clear()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                loader.diskCache?.clear()
+                listOf("http_cache", "api_json_cache", "tts_audio", "updates").forEach { name ->
+                    val dir = java.io.File(context.cacheDir, name)
+                    if (dir.exists()) dir.deleteRecursively()
                 }
             }
         }

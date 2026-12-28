@@ -103,15 +103,21 @@ class OfflineLessonDownloader(
         var session = fetchSession(courseId)
         var successCount = 0
         lessons.forEachIndexed { idx, lesson ->
-            runCatching {
+            try {
                 session = downloadLesson(courseId, courseName, chapter.title, lesson, session)
                 successCount++
-            }.onFailure {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
                 // Retry once with a fresh session in case the session expired mid-chapter
-                runCatching {
+                try {
                     session = fetchSession(courseId)
                     session = downloadLesson(courseId, courseName, chapter.title, lesson, session)
                     successCount++
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
+                    // skip failed lesson
                 }
             }
             onProgress(idx + 1, lessons.size)

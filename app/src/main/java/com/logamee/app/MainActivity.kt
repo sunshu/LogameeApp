@@ -137,17 +137,19 @@ private fun LogameeRootApp(repository: LogameeRepository) {
         }
     }
 
-    startupUpdate?.let { info ->
-        UpdateDialog(
-            updateInfo = info,
-            onDismiss = { startupUpdate = null },
-            onIgnoreVersion = {
-                scope.launch {
-                    repository.ignoreUpdateVersion(info.tagName)
+    if (!showSessionExpiredDialog) {
+        startupUpdate?.let { info ->
+            UpdateDialog(
+                updateInfo = info,
+                onDismiss = { startupUpdate = null },
+                onIgnoreVersion = {
+                    scope.launch {
+                        repository.ignoreUpdateVersion(info.tagName)
+                    }
+                    startupUpdate = null
                 }
-                startupUpdate = null
-            }
-        )
+            )
+        }
     }
 
     if (!isInitialized) {

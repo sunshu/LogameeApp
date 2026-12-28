@@ -1,11 +1,18 @@
 package com.logamee.app.audio
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.Build
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -42,12 +50,9 @@ data class AudiobookState(
     val segmentDomIndices: List<Int> = emptyList(),
     val currentIndex: Int = 0,
     val speed: Float = 1.0f,
-    val pitch: Float = 1.0f,
     val autoScroll: Boolean = true,
     val preferLocalNeural: Boolean = true,
     val neuralSpeakerId: Int = 66,
-    val voice: AudiobookVoice = AudiobookVoice.XIAOXIAO,
-    val selectedSystemEngine: String? = null,
     val selectedSystemVoice: String? = null,
     val activeEngineLabel: String = "本地神经语音",
     val sleepTimerMinutes: Int? = null,
@@ -66,8 +71,6 @@ data class AudiobookState(
 object AudiobookController {
     private const val PREFS_NAME = "logamee_tts_prefs"
     private const val KEY_SPEED = "tts_speed"
-    private const val KEY_PITCH = "tts_pitch"
-    private const val KEY_ENGINE = "tts_engine"
     private const val KEY_VOICE = "tts_voice"
     private const val KEY_AUTO_SCROLL = "tts_auto_scroll"
     private const val KEY_PREFER_LOCAL_NEURAL = "tts_prefer_local_neural"
@@ -85,12 +88,92 @@ object AudiobookController {
     private var previewJob: Job? = null
     private var systemTts: TextToSpeech? = null
     private var systemTtsReady = false
-    private var currentTtsEnginePkg: String? = null
     private var playJob: Job? = null
     private var prefetchJob: Job? = null
     private var sleepJob: Job? = null
-    private var edgeFallbackActive = false
+    private var activeUtteranceId: String? = null
     private val prefetchedFiles = ConcurrentHashMap<String, File>()
+
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var noisyReceiverRegistered = false
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS ||
+            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        ) {
+            scope.launch {
+                if (_state.value.isPlaying) {
+                    togglePlayPause()
+                }
+            }
+        }
+    }
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                scope.launch {
+                    if (_state.value.isPlaying) {
+                        togglePlayPause()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun requestAudioFocusAndNoisyReceiver(context: Context) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+                .also { audioFocusRequest = it }
+            runCatching { am.requestAudioFocus(req) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching {
+                am.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                )
+            }
+        }
+        if (!noisyReceiverRegistered) {
+            runCatching {
+                val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.registerReceiver(becomingNoisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    context.registerReceiver(becomingNoisyReceiver, filter)
+                }
+                noisyReceiverRegistered = true
+            }
+        }
+    }
+
+    private fun abandonAudioFocusAndNoisyReceiver() {
+        val ctx = appContext ?: return
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (am != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { runCatching { am.abandonAudioFocusRequest(it) } }
+            } else {
+                @Suppress("DEPRECATION")
+                runCatching { am.abandonAudioFocus(audioFocusListener) }
+            }
+        }
+        if (noisyReceiverRegistered) {
+            runCatching { ctx.unregisterReceiver(becomingNoisyReceiver) }
+            noisyReceiverRegistered = false
+        }
+    }
 
     fun ensurePrefsLoaded(context: Context) {
         appContext = context.applicationContext
@@ -98,8 +181,6 @@ object AudiobookController {
         prefsLoaded = true
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val savedSpeed = prefs.getFloat(KEY_SPEED, 1.0f).coerceIn(0.8f, 2.0f)
-        val savedPitch = prefs.getFloat(KEY_PITCH, 1.0f).coerceIn(0.75f, 1.25f)
-        val savedEngine = prefs.getString(KEY_ENGINE, null)
         val savedVoice = prefs.getString(KEY_VOICE, null)
         val savedAutoScroll = prefs.getBoolean(KEY_AUTO_SCROLL, true)
         val savedPreferLocalNeural = prefs.getBoolean(KEY_PREFER_LOCAL_NEURAL, true)
@@ -107,11 +188,9 @@ object AudiobookController {
         _state.update {
             it.copy(
                 speed = savedSpeed,
-                pitch = savedPitch,
                 autoScroll = savedAutoScroll,
                 preferLocalNeural = savedPreferLocalNeural,
                 neuralSpeakerId = savedNeuralSpeakerId,
-                selectedSystemEngine = savedEngine,
                 selectedSystemVoice = savedVoice
             )
         }
@@ -122,11 +201,9 @@ object AudiobookController {
         val cur = _state.value
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putFloat(KEY_SPEED, cur.speed)
-            .putFloat(KEY_PITCH, cur.pitch)
             .putBoolean(KEY_AUTO_SCROLL, cur.autoScroll)
             .putBoolean(KEY_PREFER_LOCAL_NEURAL, cur.preferLocalNeural)
             .putInt(KEY_NEURAL_SPEAKER_ID, cur.neuralSpeakerId)
-            .putString(KEY_ENGINE, cur.selectedSystemEngine)
             .putString(KEY_VOICE, cur.selectedSystemVoice)
             .apply()
     }
@@ -139,7 +216,6 @@ object AudiobookController {
         sourceUrl: String? = null
     ) {
         ensurePrefsLoaded(context)
-        edgeFallbackActive = false
         val paired = splitIntoSpeakableSegmentsWithIndex(rawParagraphs)
         val segments = paired.map { it.first }
         val domIndices = paired.map { it.second }
@@ -162,7 +238,7 @@ object AudiobookController {
         }
 
         stopPlaybackOnly()
-        clearAudioCache()
+        clearAudioCacheAsync()
         _state.update {
             it.copy(
                 isVisible = true,
@@ -209,6 +285,7 @@ object AudiobookController {
 
         if (cur.isPlaying) {
             stopPlaybackOnly()
+            abandonAudioFocusAndNoisyReceiver()
             _state.update { it.copy(isPlaying = false, isBuffering = false) }
             appContext?.let {
                 AudiobookForegroundService.updateNotification(
@@ -252,41 +329,11 @@ object AudiobookController {
     fun setSpeed(speed: Float) {
         if (_state.value.speed == speed) return
         val wasPlaying = _state.value.isPlaying
-        clearAudioCache()
+        clearAudioCacheAsync()
         _state.update { it.copy(speed = speed) }
         savePrefs()
         if (wasPlaying) {
             stopPlaybackOnly()
-            _state.update { it.copy(isPlaying = true, isBuffering = true) }
-            speakCurrent()
-        }
-    }
-
-    fun setPitch(pitch: Float) {
-        if (_state.value.pitch == pitch) return
-        val wasPlaying = _state.value.isPlaying
-        _state.update { it.copy(pitch = pitch) }
-        savePrefs()
-        if (wasPlaying) {
-            stopPlaybackOnly()
-            _state.update { it.copy(isPlaying = true, isBuffering = true) }
-            speakCurrent()
-        }
-    }
-
-    fun setSystemEngine(context: Context, enginePkg: String?) {
-        ensurePrefsLoaded(context)
-        val wasPlaying = _state.value.isPlaying
-        stopPlaybackOnly()
-        shutdownSystemTts()
-        _state.update {
-            it.copy(
-                selectedSystemEngine = enginePkg,
-                selectedSystemVoice = null
-            )
-        }
-        savePrefs()
-        if (wasPlaying) {
             _state.update { it.copy(isPlaying = true, isBuffering = true) }
             speakCurrent()
         }
@@ -308,7 +355,7 @@ object AudiobookController {
         ensurePrefsLoaded(context)
         if (_state.value.preferLocalNeural == enabled) return
         val wasPlaying = _state.value.isPlaying
-        clearAudioCache()
+        clearAudioCacheAsync()
         _state.update {
             it.copy(
                 preferLocalNeural = enabled,
@@ -331,21 +378,9 @@ object AudiobookController {
         ensurePrefsLoaded(context)
         if (_state.value.neuralSpeakerId == speakerId) return
         val wasPlaying = _state.value.isPlaying
-        clearAudioCache()
+        clearAudioCacheAsync()
         _state.update { it.copy(neuralSpeakerId = speakerId) }
         savePrefs()
-        if (wasPlaying) {
-            stopPlaybackOnly()
-            _state.update { it.copy(isPlaying = true, isBuffering = true) }
-            speakCurrent()
-        }
-    }
-
-    fun setVoice(voice: AudiobookVoice) {
-        val wasPlaying = _state.value.isPlaying
-        edgeFallbackActive = false
-        clearAudioCache()
-        _state.update { it.copy(voice = voice, activeEngineLabel = voice.shortLabel, statusHint = null) }
         if (wasPlaying) {
             stopPlaybackOnly()
             _state.update { it.copy(isPlaying = true, isBuffering = true) }
@@ -374,9 +409,10 @@ object AudiobookController {
         previewJob?.cancel()
         previewJob = null
         releasePreviewPlayer()
-        edgeFallbackActive = false
         stopPlaybackOnly()
-        clearAudioCache()
+        abandonAudioFocusAndNoisyReceiver()
+        shutdownSystemTts()
+        clearAudioCacheAsync()
         appContext?.let { AudiobookForegroundService.stop(it) }
         _state.update {
             it.copy(
@@ -440,17 +476,24 @@ object AudiobookController {
             previewJob?.cancel()
             releasePreviewPlayer()
             previewJob = scope.launch {
-                val wavResult = runCatching {
-                    SherpaTtsEngine.synthesizeToWav(
-                        context = context.applicationContext,
-                        text = sampleText,
-                        speakerId = cur.neuralSpeakerId,
-                        speed = cur.speed
+                val wavResult = try {
+                    Result.success(
+                        SherpaTtsEngine.synthesizeToWav(
+                            context = context.applicationContext,
+                            text = sampleText,
+                            speakerId = cur.neuralSpeakerId,
+                            speed = cur.speed
+                        )
                     )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Result.failure(e)
                 }
                 wavResult.onSuccess { file ->
+                    var mp: MediaPlayer? = null
                     try {
-                        val mp = MediaPlayer().apply {
+                        mp = MediaPlayer().apply {
                             setAudioAttributes(
                                 AudioAttributes.Builder()
                                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -460,11 +503,11 @@ object AudiobookController {
                             setDataSource(file.absolutePath)
                             setOnCompletionListener {
                                 releasePreviewPlayer()
-                                runCatching { file.delete() }
+                                scope.launch(Dispatchers.IO) { runCatching { file.delete() } }
                             }
                             setOnErrorListener { _, _, _ ->
                                 releasePreviewPlayer()
-                                runCatching { file.delete() }
+                                scope.launch(Dispatchers.IO) { runCatching { file.delete() } }
                                 true
                             }
                             prepare()
@@ -472,6 +515,7 @@ object AudiobookController {
                         }
                         previewPlayer = mp
                     } catch (_: Throwable) {
+                        runCatching { mp?.release() }
                         releasePreviewPlayer()
                         previewWithSystemTts(context, sampleText)
                     }
@@ -507,8 +551,8 @@ object AudiobookController {
 
     fun openSystemTtsSettings(context: Context) {
         runCatching {
-            val intent = android.content.Intent("com.android.settings.TTS_SETTINGS").apply {
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = Intent("com.android.settings.TTS_SETTINGS").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
         }
@@ -521,18 +565,15 @@ object AudiobookController {
         }
         systemTts = null
         systemTtsReady = false
-        currentTtsEnginePkg = null
     }
 
     private fun ensureSystemTts(context: Context, onReady: (TextToSpeech?) -> Unit) {
-        val desiredEngine = _state.value.selectedSystemEngine
         val existing = systemTts
-        if (existing != null && systemTtsReady && currentTtsEnginePkg == desiredEngine) {
+        if (existing != null && systemTtsReady) {
             onReady(existing)
             return
         }
         shutdownSystemTts()
-        currentTtsEnginePkg = desiredEngine
         val listener = TextToSpeech.OnInitListener { status ->
             scope.launch {
                 if (status == TextToSpeech.SUCCESS) {
@@ -545,17 +586,13 @@ object AudiobookController {
                 }
             }
         }
-        systemTts = if (!desiredEngine.isNullOrBlank()) {
-            TextToSpeech(context.applicationContext, listener, desiredEngine)
-        } else {
-            TextToSpeech(context.applicationContext, listener)
-        }
+        systemTts = TextToSpeech(context.applicationContext, listener)
     }
 
     private fun applySystemTtsVoiceAndParams(tts: TextToSpeech) {
         val cur = _state.value
         tts.setSpeechRate(cur.speed.coerceIn(0.6f, 2.2f))
-        tts.setPitch(cur.pitch.coerceIn(0.75f, 1.25f))
+        tts.setPitch(1.0f)
         val targetVoiceName = cur.selectedSystemVoice
         if (!targetVoiceName.isNullOrBlank()) {
             runCatching {
@@ -576,6 +613,7 @@ object AudiobookController {
             return
         }
 
+        requestAudioFocusAndNoisyReceiver(ctx)
         AudiobookForegroundService.updateNotification(
             ctx,
             cur.title.ifBlank { "逻辑帧听书" },
@@ -587,12 +625,20 @@ object AudiobookController {
         playJob = scope.launch {
             if (cur.preferLocalNeural && SherpaTtsEngine.isModelInstalled(ctx)) {
                 val cacheKey = "sherpa_${cur.currentIndex}_${cur.neuralSpeakerId}_${cur.speed}"
-                val cachedFile = prefetchedFiles[cacheKey]?.takeIf { it.exists() && it.length() > 128 }
+                val cachedFile = withContext(Dispatchers.IO) {
+                    prefetchedFiles[cacheKey]?.takeIf { it.exists() && it.length() > 128 }
+                }
                 val wavResult = if (cachedFile != null) {
                     Result.success(cachedFile)
                 } else {
-                    runCatching {
-                        SherpaTtsEngine.synthesizeToWav(ctx, text, cur.neuralSpeakerId, cur.speed)
+                    try {
+                        Result.success(
+                            SherpaTtsEngine.synthesizeToWav(ctx, text, cur.neuralSpeakerId, cur.speed)
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Result.failure(e)
                     }
                 }
 
@@ -606,7 +652,7 @@ object AudiobookController {
                             statusHint = null
                         )
                     }
-                    playMp3File(file)
+                    playAudioFile(file)
                     prefetchNextLocalNeural(ctx, cur.currentIndex + 1, cur.neuralSpeakerId, cur.speed)
                 }.onFailure {
                     _state.update {
@@ -631,17 +677,22 @@ object AudiobookController {
         if (prefetchedFiles.containsKey(cacheKey)) return
         prefetchJob?.cancel()
         prefetchJob = scope.launch(Dispatchers.IO) {
-            runCatching {
+            try {
                 val file = SherpaTtsEngine.synthesizeToWav(context, nextText, speakerId, speed)
                 prefetchedFiles[cacheKey] = file
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // ignore prefetch failure
             }
         }
     }
 
-    private fun playMp3File(file: File) {
+    private fun playAudioFile(file: File) {
         releaseMediaPlayer()
+        var mp: MediaPlayer? = null
         try {
-            val mp = MediaPlayer().apply {
+            mp = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -670,32 +721,40 @@ object AudiobookController {
             }
             mediaPlayer = mp
         } catch (_: Throwable) {
+            runCatching { mp?.release() }
+            mediaPlayer = null
             appContext?.let { speakWithSystemTts(it, _state.value.currentText) }
         }
     }
 
     private fun speakWithSystemTts(context: Context, text: String) {
+        val expectedUtteranceId = "seg_${_state.value.currentIndex}_${System.nanoTime()}"
+        activeUtteranceId = expectedUtteranceId
         ensureSystemTts(context) { tts ->
             if (tts == null) {
                 _state.update {
                     it.copy(
                         isPlaying = false,
                         isBuffering = false,
-                        statusHint = "系统 TTS 初始化失败，请在「我的 -> 听书语音设置」检查系统引擎"
+                        statusHint = "系统 TTS 初始化失败，请在「我的 -> 听书语音设置」检查"
                     )
                 }
                 return@ensureSystemTts
             }
-            if (!_state.value.isPlaying) return@ensureSystemTts
+            if (!_state.value.isPlaying || activeUtteranceId != expectedUtteranceId) {
+                return@ensureSystemTts
+            }
             applySystemTtsVoiceAndParams(tts)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
+                    if (utteranceId != activeUtteranceId) return
                     scope.launch { _state.update { it.copy(isBuffering = false) } }
                 }
 
                 override fun onDone(utteranceId: String?) {
+                    if (utteranceId != activeUtteranceId) return
                     scope.launch {
-                        if (_state.value.isPlaying) {
+                        if (_state.value.isPlaying && activeUtteranceId == utteranceId) {
                             advanceOrFinish()
                         }
                     }
@@ -703,18 +762,19 @@ object AudiobookController {
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
+                    if (utteranceId != activeUtteranceId) return
                     scope.launch {
                         _state.update {
                             it.copy(
                                 isPlaying = false,
                                 isBuffering = false,
-                                statusHint = "系统语音引擎不可用，请在「我的 -> 听书语音设置」切换引擎"
+                                statusHint = "系统语音引擎不可用，请在「我的 -> 听书语音设置」检查"
                             )
                         }
                     }
                 }
             })
-            tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "seg_${_state.value.currentIndex}")
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), expectedUtteranceId)
         }
     }
 
@@ -725,6 +785,7 @@ object AudiobookController {
             speakCurrent()
         } else {
             stopPlaybackOnly()
+            abandonAudioFocusAndNoisyReceiver()
             _state.update { it.copy(isPlaying = false, isBuffering = false, statusHint = "本节已朗读完毕") }
             appContext?.let {
                 AudiobookForegroundService.updateNotification(it, cur.title, "本节已朗读完毕", false)
@@ -733,6 +794,7 @@ object AudiobookController {
     }
 
     private fun stopPlaybackOnly() {
+        activeUtteranceId = null
         playJob?.cancel()
         playJob = null
         prefetchJob?.cancel()
@@ -749,11 +811,15 @@ object AudiobookController {
         mediaPlayer = null
     }
 
-    private fun clearAudioCache() {
-        prefetchedFiles.values.forEach { runCatching { it.delete() } }
+    private fun clearAudioCacheAsync() {
+        val filesToDelete = prefetchedFiles.values.toList()
         prefetchedFiles.clear()
-        appContext?.let { ctx ->
-            File(ctx.cacheDir, "tts_audio").listFiles()?.forEach { runCatching { it.delete() } }
+        val ctx = appContext
+        scope.launch(Dispatchers.IO) {
+            filesToDelete.forEach { runCatching { it.delete() } }
+            ctx?.let {
+                File(it.cacheDir, "tts_audio").listFiles()?.forEach { f -> runCatching { f.delete() } }
+            }
         }
     }
 

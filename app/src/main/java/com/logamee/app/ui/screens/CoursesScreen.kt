@@ -84,9 +84,11 @@ fun CoursesScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    var loadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun loadTab(tab: Int) {
-        scope.launch {
+        loadJob?.cancel()
+        loadJob = scope.launch {
             errorMsg = null
             // 1. Show disk/memory cache immediately (SWR)
             when (tab) {
@@ -96,21 +98,24 @@ fun CoursesScreen(
             }
             // 2. Refresh in background
             isRefreshing = true
-            runCatching {
+            try {
                 when (tab) {
                     0 -> if (isLoggedIn) myCourses = repository.getMyCourses()
                     1 -> paidCourses = repository.getPaidCourses()
                     2 -> freeCourses = repository.getFreeCourses()
                 }
-            }.onFailure { e ->
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 val hasData = when (tab) {
                     0 -> myCourses.isNotEmpty()
                     1 -> paidCourses.isNotEmpty()
                     else -> freeCourses.isNotEmpty()
                 }
                 if (!hasData) errorMsg = e.message ?: "加载失败"
+            } finally {
+                isRefreshing = false
             }
-            isRefreshing = false
         }
     }
 
