@@ -13,8 +13,8 @@ android {
         applicationId = "com.logamee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.0.19"
+        versionCode = 20
+        versionName = "0.0.20"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -112,6 +112,9 @@ dependencies {
     // On-device offline neural TTS (Sherpa-ONNX) & tar.bz2 extraction
     implementation(files("libs/sherpa-onnx.aar"))
     implementation("org.apache.commons:commons-compress:1.27.1")
+
+    // Crash reporting & basic usage analytics (Tencent Bugly)
+    implementation("com.tencent.bugly:crashreport:4.1.9.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

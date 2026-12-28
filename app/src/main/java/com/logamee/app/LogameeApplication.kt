@@ -28,6 +28,7 @@ class LogameeApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        com.logamee.app.telemetry.BuglyReporter.init(this)
         tokenStore = TokenStore(applicationContext)
         cacheStore = LocalCacheStore(applicationContext)
         offlineStore = com.logamee.app.data.local.OfflineStore(applicationContext)

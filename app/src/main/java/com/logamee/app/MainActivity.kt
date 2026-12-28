@@ -98,7 +98,13 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     var showSessionExpiredDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        repository.init()
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                repository.init()
+            }
+        }.onFailure { e ->
+            com.logamee.app.telemetry.BuglyReporter.reportNonFatal("Startup", "MainActivity init failed", e)
+        }
         startDestination = if (!repository.accessToken.isNullOrBlank()) {
             MainTab.COURSES.route
         } else {
@@ -121,6 +127,7 @@ private fun LogameeRootApp(repository: LogameeRepository) {
 
     LaunchedEffect(isInitialized) {
         if (isInitialized) {
+            launch { repository.refreshProfileIfNeeded() }
             runCatching { AppUpdateManager.checkLatestRelease() }
                 .onSuccess { info ->
                     if (info.hasUpdate && info.tagName != repository.ignoredUpdateTag) {
@@ -144,13 +151,19 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     }
 
     if (!isInitialized) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
         }
         return
     }
 
     val navController = rememberNavController()
+    val appContext = androidx.compose.ui.platform.LocalContext.current
 
     if (showSessionExpiredDialog) {
         androidx.compose.material3.AlertDialog(
@@ -181,6 +194,11 @@ private fun LogameeRootApp(repository: LogameeRepository) {
     }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    LaunchedEffect(currentRoute) {
+        if (!currentRoute.isNullOrBlank()) {
+            com.logamee.app.telemetry.BuglyReporter.setCurrentRoute(appContext, currentRoute)
+        }
+    }
     val showBottomBar = MainTab.entries.any { it.route == currentRoute }
 
     Scaffold(

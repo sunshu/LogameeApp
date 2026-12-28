@@ -309,150 +309,250 @@ fun LessonReaderScreen(
                 localStorage.setItem('current_user', userStr);
               }
             } catch (e) {}
-            window.location.replace($targetJson);
+            try {
+              window.location.replace($targetJson);
+            } catch (e) {
+              window.location.href = $targetJson;
+            }
           </script>
         </body>
         </html>
         """.trimIndent()
     }
 
+    var webErrorMessage by remember(targetUrl) { mutableStateOf<String?>(null) }
+    var webReloadKey by remember(targetUrl) { mutableIntStateOf(0) }
+    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
+
     val webContent: @Composable (Modifier) -> Unit = { contentModifier ->
-        Column(modifier = contentModifier) {
-            if (loadProgress in 1..99) {
-                LinearProgressIndicator(
-                    progress = { loadProgress / 100f },
-                    modifier = Modifier.fillMaxWidth().padding(0.dp)
-                )
+        Box(modifier = contentModifier) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (loadProgress in 1..99 && webErrorMessage == null) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth().padding(0.dp)
+                    )
+                }
+
+                androidx.compose.runtime.key(webReloadKey) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                setBackgroundColor(AndroidColor.parseColor("#F5F7FB"))
+                                CookieManager.getInstance().setAcceptCookie(true)
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    domStorageEnabled = true
+                                    cacheMode = WebSettings.LOAD_DEFAULT
+                                    mediaPlaybackRequiresUserGesture = false
+                                    loadWithOverviewMode = true
+                                    useWideViewPort = true
+                                    builtInZoomControls = false
+                                    displayZoomControls = false
+                                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                }
+
+                                addJavascriptInterface(
+                                    object {
+                                        @android.webkit.JavascriptInterface
+                                        fun openImage(url: String?) {
+                                            if (!url.isNullOrBlank()) {
+                                                post { viewerImageUrl = url }
+                                            }
+                                        }
+                                    },
+                                    "AndroidImageBridge"
+                                )
+
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun getDefaultVideoPoster(): Bitmap = transparentPoster
+
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                    }
+
+                                    override fun onReceivedTitle(view: WebView?, newTitle: String?) {
+                                        if (!newTitle.isNullOrBlank() &&
+                                            !newTitle.startsWith("http") &&
+                                            !newTitle.contains("logamee.com")
+                                        ) {
+                                            pageTitle = newTitle
+                                        }
+                                    }
+
+                                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                        if (view != null) {
+                                            enterFullscreen(view, callback)
+                                        }
+                                    }
+
+                                    override fun onHideCustomView() {
+                                        exitFullscreen()
+                                    }
+                                }
+
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: WebResourceRequest?
+                                    ): Boolean {
+                                        val url = request?.url?.toString() ?: return false
+                                        if (isLearningPage && (url.contains("/course-intermediate/") || url.endsWith("/courses"))) {
+                                            onBack()
+                                            return true
+                                        }
+                                        return !url.startsWith("http://") && !url.startsWith("https://")
+                                    }
+
+                                    override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                        super.doUpdateVisitedHistory(view, url, isReload)
+                                        if (isLearningPage && url != null &&
+                                            (url.contains("/course-intermediate/") || url.endsWith("/courses"))
+                                        ) {
+                                            onBack()
+                                        } else if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
+                                            view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
+                                        }
+                                    }
+
+                                    override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                        super.onPageStarted(view, url, favicon)
+                                        webErrorMessage = null
+                                        loadProgress = 10
+                                    }
+
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        super.onPageFinished(view, url)
+                                        if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
+                                            view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
+                                        }
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: android.webkit.WebResourceError?
+                                    ) {
+                                        super.onReceivedError(view, request, error)
+                                        if (request?.isForMainFrame == true) {
+                                            val code = error?.errorCode ?: -1
+                                            val desc = error?.description?.toString().orEmpty()
+                                            webErrorMessage = "页面加载失败（$desc / $code）"
+                                            com.logamee.app.telemetry.BuglyReporter.reportNonFatal(
+                                                "WebViewError",
+                                                "url=${request.url} code=$code desc=$desc"
+                                            )
+                                        }
+                                    }
+
+                                    override fun onReceivedHttpError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        errorResponse: android.webkit.WebResourceResponse?
+                                    ) {
+                                        super.onReceivedHttpError(view, request, errorResponse)
+                                        val status = errorResponse?.statusCode ?: 0
+                                        if (request?.isForMainFrame == true && status >= 500) {
+                                            webErrorMessage = "服务器响应异常（HTTP $status）"
+                                            com.logamee.app.telemetry.BuglyReporter.reportNonFatal(
+                                                "WebViewHttpError",
+                                                "url=${request.url} status=$status"
+                                            )
+                                        }
+                                    }
+
+                                    override fun onRenderProcessGone(
+                                        view: WebView?,
+                                        detail: android.webkit.RenderProcessGoneDetail?
+                                    ): Boolean {
+                                        val crashed = detail?.didCrash() == true
+                                        com.logamee.app.telemetry.BuglyReporter.reportNonFatal(
+                                            "WebViewRenderGone",
+                                            "didCrash=$crashed url=$targetUrl"
+                                        )
+                                        webErrorMessage = "网页渲染进程意外中断，请点击重新加载"
+                                        return true
+                                    }
+                                }
+
+                                webViewRef = this
+                                if (!accessToken.isNullOrBlank() && !authAlreadySynced) {
+                                    onAuthSynced()
+                                    loadDataWithBaseURL(
+                                        "${NetworkModule.WEB_BASE_URL}/",
+                                        bootstrapHtml,
+                                        "text/html",
+                                        "utf-8",
+                                        null
+                                    )
+                                } else {
+                                    loadUrl(targetUrl)
+                                }
+                            }
+                        }
+                    )
+                }
             }
 
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
+            webErrorMessage?.let { errMsg ->
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(28.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                    ) {
+                        Text(
+                            text = "页面未能正常打开",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            cacheMode = WebSettings.LOAD_DEFAULT
-                            mediaPlaybackRequiresUserGesture = false
-                            loadWithOverviewMode = true
-                            useWideViewPort = true
-                            builtInZoomControls = false
-                            displayZoomControls = false
-                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        }
-
-                        webChromeClient = object : WebChromeClient() {
-                            override fun getDefaultVideoPoster(): Bitmap = transparentPoster
-
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                loadProgress = newProgress
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
+                        Text(
+                            text = errMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 18.dp))
+                        androidx.compose.foundation.layout.Row(
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+                        ) {
+                            androidx.compose.material3.OutlinedButton(onClick = onBack) {
+                                Text("返回")
                             }
-
-                            override fun onReceivedTitle(view: WebView?, newTitle: String?) {
-                                if (!newTitle.isNullOrBlank() &&
-                                    !newTitle.startsWith("http") &&
-                                    !newTitle.contains("logamee.com")
-                                ) {
-                                    pageTitle = newTitle
+                            androidx.compose.material3.Button(
+                                onClick = {
+                                    webErrorMessage = null
+                                    loadProgress = 10
+                                    webReloadKey++
                                 }
+                            ) {
+                                Text("重新加载")
                             }
-
-                            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                                if (view != null) {
-                                    enterFullscreen(view, callback)
-                                }
-                            }
-
-                            override fun onHideCustomView() {
-                                exitFullscreen()
-                            }
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?
-                            ): Boolean {
-                                val url = request?.url?.toString() ?: return false
-                                if (isLearningPage && (url.contains("/course-intermediate/") || url.endsWith("/courses"))) {
-                                    onBack()
-                                    return true
-                                }
-                                return !url.startsWith("http://") && !url.startsWith("https://")
-                            }
-
-                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                                super.doUpdateVisitedHistory(view, url, isReload)
-                                if (isLearningPage && url != null &&
-                                    (url.contains("/course-intermediate/") || url.endsWith("/courses"))
-                                ) {
-                                    onBack()
-                                } else if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
-                                    view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
-                                }
-                            }
-
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                super.onPageStarted(view, url, favicon)
-                                loadProgress = 10
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                if (url != null && url.startsWith(NetworkModule.WEB_BASE_URL)) {
-                                    view?.evaluateJavascript(MOBILE_ENHANCE_JS, null)
-                                }
-                            }
-                        }
-
-                        webViewRef = this
-                        if (!accessToken.isNullOrBlank() && !authAlreadySynced) {
-                            onAuthSynced()
-                            loadDataWithBaseURL(
-                                NetworkModule.WEB_BASE_URL,
-                                bootstrapHtml,
-                                "text/html",
-                                "utf-8",
-                                null
-                            )
-                        } else {
-                            loadUrl(targetUrl)
                         }
                     }
                 }
-            )
+            }
         }
     }
 
     val audiobookState by com.logamee.app.audio.AudiobookController.state.collectAsState()
-    var viewerImageUrl by remember { mutableStateOf<String?>(null) }
 
     viewerImageUrl?.let { imgUrl ->
         com.logamee.app.ui.components.ImageViewerDialog(
             imageUrl = imgUrl,
             onDismiss = { viewerImageUrl = null }
-        )
-    }
-
-    androidx.compose.runtime.LaunchedEffect(webViewRef) {
-        val wv = webViewRef ?: return@LaunchedEffect
-        wv.addJavascriptInterface(
-            object {
-                @android.webkit.JavascriptInterface
-                fun openImage(url: String?) {
-                    if (!url.isNullOrBlank()) {
-                        wv.post { viewerImageUrl = url }
-                    }
-                }
-            },
-            "AndroidImageBridge"
         )
     }
 

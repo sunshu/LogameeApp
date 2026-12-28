@@ -64,8 +64,17 @@ class LogameeRepository(
     }
 
     suspend fun init() {
-        tokenStore.loadInitialTokens()
-        offlineStore.loadIndex()
+        runCatching { tokenStore.loadInitialTokens() }
+            .onFailure { e ->
+                com.logamee.app.telemetry.BuglyReporter.reportNonFatal("Startup", "loadInitialTokens failed", e)
+            }
+        runCatching { offlineStore.loadIndex() }
+            .onFailure { e ->
+                com.logamee.app.telemetry.BuglyReporter.reportNonFatal("Startup", "loadIndex failed", e)
+            }
+    }
+
+    suspend fun refreshProfileIfNeeded() {
         if (!accessToken.isNullOrBlank() && currentUserJson.isNullOrBlank()) {
             runCatching { getMyProfile() }
         }
