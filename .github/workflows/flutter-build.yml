@@ -1,4 +1,4 @@
-name: Flutter Build (Android APK & iOS IPA)
+name: Flutter Build (Android APK)
 
 on:
   push:
@@ -50,33 +50,9 @@ jobs:
           name: LogameeApp-flutter-android-apk
           path: dist/*.apk
 
-  build-ios:
-    name: Build iOS Unsigned IPA
-    needs: analyze-and-test
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
-      - name: Package Unsigned IPA
-        run: |
-          VERSION=$(awk '/^version:/{split($2,a,"+"); print a[1]}' pubspec.yaml)
-          mkdir -p dist/Payload
-          cp -R build/ios/iphoneos/Runner.app dist/Payload/
-          (cd dist && zip -r "LogameeApp-flutter-v${VERSION}-ios-unsigned.ipa" Payload)
-          rm -rf dist/Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LogameeApp-flutter-ios-unsigned-ipa
-          path: dist/*.ipa
-
   release:
     name: Publish GitHub Release
-    needs: [build-android, build-ios]
+    needs: [build-android]
     if: startsWith(github.ref, 'refs/tags/flutter-v')
     runs-on: ubuntu-latest
     steps:
@@ -89,9 +65,8 @@ jobs:
         with:
           name: "逻辑帧 Flutter 版 ${{ github.ref_name }}"
           body: |
-            ### 逻辑帧 Flutter 跨平台版本（${{ github.ref_name }}）
+            ### 逻辑帧 Flutter Android 版本（${{ github.ref_name }}）
 
             - **Android**：下载 `.apk` 直接安装（独立包名 `com.logamee.logamee_app`，可与原生版共存）
-            - **iOS**：下载 `-ios-unsigned.ipa` 通过 AltStore / SideStore / Sideloadly / 爱思助手自签安装
-            - 支持在「我的 -> 检查版本更新」中切换原生 / Flutter / RN Expo 实现，并内置国内加速镜像下载通道
+            - 支持在「我的 -> 检查版本更新」中切换原生 / Flutter / RN Expo 实现
           files: release-assets/*
