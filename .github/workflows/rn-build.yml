@@ -1,4 +1,4 @@
-name: RN Expo Build (Android APK & iOS IPA)
+name: RN Expo Build (Android APK)
 
 on:
   push:
@@ -57,56 +57,10 @@ jobs:
           name: LogameeApp-rn-android-apk
           path: dist/*.apk
 
-  build-ios:
-    name: Build iOS Unsigned IPA
-    needs: typecheck
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install dependencies
-        run: npm ci || npm install
-      - name: Prebuild iOS native project
-        run: npx expo prebuild --platform ios --clean --no-install
-      - name: Install CocoaPods
-        working-directory: ios
-        run: pod install
-      - name: Build iOS Release (.app without signing)
-        working-directory: ios
-        run: |
-          WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" | head -n 1)
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{getline; gsub(/^[ \t]+/, ""); print; exit}')
-          echo "Building workspace=$WORKSPACE scheme=$SCHEME"
-          xcodebuild \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-      - name: Package Unsigned IPA
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          APP_PATH=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          mkdir -p dist/Payload
-          cp -R "$APP_PATH" dist/Payload/
-          (cd dist && zip -r "LogameeApp-rn-v${VERSION}-ios-unsigned.ipa" Payload)
-          rm -rf dist/Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LogameeApp-rn-ios-unsigned-ipa
-          path: dist/*.ipa
-
   release:
     name: Publish GitHub Release
-    needs: [build-android, build-ios]
-    if: always() && startsWith(github.ref, 'refs/tags/rn-v') && needs.build-android.result == 'success'
+    needs: [build-android]
+    if: startsWith(github.ref, 'refs/tags/rn-v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -118,9 +72,8 @@ jobs:
         with:
           name: "逻辑帧 RN Expo 版 ${{ github.ref_name }}"
           body: |
-            ### 逻辑帧 React Native (Expo) 跨平台版本（${{ github.ref_name }}）
+            ### 逻辑帧 React Native (Expo) Android 版本（${{ github.ref_name }}）
 
             - **Android**：下载 `.apk` 直接安装（独立包名 `com.logamee.app.rn`，可与原生版及 Flutter 版共存）
-            - **iOS**：下载 `-ios-unsigned.ipa` 通过 AltStore / SideStore / Sideloadly / 爱思助手自签安装，或使用 Expo Go 扫码直连体验
-            - 支持在「我的 -> 检查版本更新」中切换原生 / Flutter / RN Expo 实现，并内置国内加速镜像下载通道
+            - 支持在「我的 -> 检查版本更新」中切换原生 / Flutter / RN Expo 实现
           files: release-assets/*
