@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { TtsSettingsModal } from '../components/TtsSettingsModal';
 import { UpdateModal } from '../components/UpdateModal';
 import { useAuth } from '../context/AuthContext';
 import { clearAllApiCache, getReadingLaterList } from '../services/storage';
@@ -38,6 +39,7 @@ export const ProfileScreen: React.FC = () => {
   const { user, isLoggedIn, signOut } = useAuth();
   const [bookmarks, setBookmarks] = useState<ReadingLaterItem[]>([]);
   const [showUpdate, setShowUpdate] = useState(false);
+  const [showTtsSettings, setShowTtsSettings] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(() =>
     Math.floor(Math.random() * MOTIVATIONAL_QUOTES.length)
   );
@@ -63,6 +65,10 @@ export const ProfileScreen: React.FC = () => {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <UpdateModal visible={showUpdate} onClose={() => setShowUpdate(false)} />
+      <TtsSettingsModal
+        visible={showTtsSettings}
+        onClose={() => setShowTtsSettings(false)}
+      />
       <ScrollView contentContainerStyle={styles.content}>
         <TouchableOpacity
           activeOpacity={0.88}
@@ -100,6 +106,19 @@ export const ProfileScreen: React.FC = () => {
 
           <TouchableOpacity
             style={styles.menuItem}
+            onPress={() => setShowTtsSettings(true)}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.menuText}>听书语音设置</Text>
+              <Text style={styles.menuSub}>朗读音色、语速与试听</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
+          </TouchableOpacity>
+
+          <View style={styles.divider} />
+
+          <TouchableOpacity
+            style={styles.menuItem}
             onPress={() => void handleClearCache()}
           >
             <View style={{ flex: 1 }}>
@@ -118,7 +137,7 @@ export const ProfileScreen: React.FC = () => {
             <View style={{ flex: 1 }}>
               <Text style={styles.menuText}>检查版本更新</Text>
               <Text style={styles.menuSub}>
-                支持切换原生 / Flutter / RN 版 · Cloudflare 加速
+                支持切换原生 / Flutter / RN 版 · GitHub 直连下载
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
@@ -191,7 +210,7 @@ export const ProfileScreen: React.FC = () => {
         )}
 
         <Text style={styles.versionNote}>
-          LogameeApp · React Native (Expo) · v0.1.1
+          LogameeApp · React Native (Expo) · v0.1.2
         </Text>
       </ScrollView>
     </SafeAreaView>

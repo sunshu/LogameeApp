@@ -61,32 +61,25 @@ interface GitHubRelease {
 }
 
 export const ALL_RELEASES_WEB = 'https://github.com/sunshu/LogameeApp/releases';
-const CF_MIRROR_BASE = 'https://logame-dl.danbaokid.com';
-const CF_RELEASES_API = `${CF_MIRROR_BASE}/api/releases`;
+const CF_WORKERS_API = 'https://logame-dl.sunshuformate.workers.dev/api/releases';
+const CF_CUSTOM_API = 'https://logame-dl.danbaokid.com/api/releases';
 const RELEASES_API =
   'https://api.github.com/repos/sunshu/LogameeApp/releases?per_page=20';
 
-const MIRROR_PREFIXES = [
-  `${CF_MIRROR_BASE}/`,
-  'https://logame-dl.sunshuformate.workers.dev/',
-];
-
-export function applyMirrorUrl(rawUrl: string, preferMirror: boolean): string {
-  if (preferMirror && rawUrl.startsWith('https://github.com/')) {
-    return `${MIRROR_PREFIXES[0]}${rawUrl}`;
-  }
+export function applyMirrorUrl(rawUrl: string, _preferMirror: boolean): string {
+  // Always open direct GitHub URL in browser so downloads never fail on unindexed mirrors
   return rawUrl;
 }
 
 export async function checkFlavorRelease(
   flavor: AppFlavor
 ): Promise<AppUpdateInfo> {
-  for (const endpoint of [CF_RELEASES_API, RELEASES_API]) {
+  for (const endpoint of [CF_WORKERS_API, CF_CUSTOM_API, RELEASES_API]) {
     try {
       const res = await fetch(endpoint, {
         headers: {
           Accept: 'application/vnd.github+json',
-          'User-Agent': 'LogameeApp-RN/0.1.0',
+          'User-Agent': 'LogameeApp-RN/0.1.2',
         },
       });
       if (!res.ok) continue;

@@ -26,6 +26,16 @@ export class ApiError extends Error {
   }
 }
 
+type SessionExpiredListener = () => void;
+const sessionExpiredListeners = new Set<SessionExpiredListener>();
+
+export function onSessionExpired(listener: SessionExpiredListener): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => {
+    sessionExpiredListeners.delete(listener);
+  };
+}
+
 async function request<T>(
   path: string,
   options: {
@@ -52,6 +62,14 @@ async function request<T>(
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
+
+  if (
+    res.status === 401 &&
+    tokens?.access_token &&
+    !path.endsWith('/auth/login')
+  ) {
+    sessionExpiredListeners.forEach((fn) => fn());
+  }
 
   if (!res.ok) {
     let message = `请求失败 (${res.status})`;

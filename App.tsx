@@ -1,11 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { NavigationContainer } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  NavigationContainer,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AudiobookPlayerBar } from './src/components/AudiobookPlayerBar';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { BlogDetailScreen } from './src/screens/BlogDetailScreen';
 import { BlogListScreen } from './src/screens/BlogListScreen';
@@ -16,11 +20,13 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { QaDetailScreen } from './src/screens/QaDetailScreen';
 import { QaListScreen } from './src/screens/QaListScreen';
 import { WebReaderScreen } from './src/screens/WebReaderScreen';
+import { useAudiobook } from './src/services/audiobook';
 import { Colors } from './src/theme/colors';
 import { MainTabParamList, RootStackParamList } from './src/types/navigation';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 function MainTabs() {
   return (
@@ -72,8 +78,9 @@ function MainTabs() {
   );
 }
 
-function RootNavigator() {
+function RootNavigator({ currentRoute }: { currentRoute: string }) {
   const { isLoggedIn, guestMode, isReady } = useAuth();
+  const audio = useAudiobook();
 
   if (!isReady) {
     return (
@@ -90,63 +97,105 @@ function RootNavigator() {
     );
   }
 
+  const showGlobalAudioBar =
+    audio.isVisible &&
+    (isLoggedIn || guestMode) &&
+    currentRoute !== 'Login' &&
+    currentRoute !== 'WebReader';
+
   return (
-    <Stack.Navigator
-      screenOptions={{
-        headerTintColor: Colors.brandBlueDeep,
-        headerStyle: { backgroundColor: Colors.surface },
-        headerTitleStyle: { fontWeight: '600', color: Colors.ink },
-        headerShadowVisible: false,
-      }}
-    >
-      {!isLoggedIn && !guestMode ? (
-        <Stack.Screen
-          name="Login"
-          component={LoginScreen}
-          options={{ headerShown: false }}
-        />
-      ) : (
-        <>
+    <View style={{ flex: 1 }}>
+      <Stack.Navigator
+        screenOptions={{
+          headerTintColor: Colors.brandBlueDeep,
+          headerStyle: { backgroundColor: Colors.surface },
+          headerTitleStyle: { fontWeight: '600', color: Colors.ink },
+          headerShadowVisible: false,
+        }}
+      >
+        {!isLoggedIn && !guestMode ? (
           <Stack.Screen
-            name="MainTabs"
-            component={MainTabs}
+            name="Login"
+            component={LoginScreen}
             options={{ headerShown: false }}
           />
-          <Stack.Screen
-            name="CourseDirectory"
-            component={CourseDirectoryScreen}
-            options={({ route }) => ({
-              title: route.params.title || '教材目录',
-            })}
+        ) : (
+          <>
+            <Stack.Screen
+              name="MainTabs"
+              component={MainTabs}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="CourseDirectory"
+              component={CourseDirectoryScreen}
+              options={({ route }) => ({
+                title: route.params.title || '教材目录',
+              })}
+            />
+            <Stack.Screen
+              name="WebReader"
+              component={WebReaderScreen}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="QaDetail"
+              component={QaDetailScreen}
+              options={{ title: '问题详情' }}
+            />
+            <Stack.Screen
+              name="BlogDetail"
+              component={BlogDetailScreen}
+              options={{ title: '博客正文' }}
+            />
+          </>
+        )}
+      </Stack.Navigator>
+
+      {showGlobalAudioBar ? (
+        <View
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 62,
+          }}
+        >
+          <AudiobookPlayerBar
+            isOnSourcePage={false}
+            onOpenSource={() => {
+              if (!audio.sourceUrl || !navigationRef.isReady()) return;
+              navigationRef.navigate('WebReader', {
+                url: audio.sourceUrl,
+                title: audio.title,
+                isCourseLearning: audio.sourceIsCourseLearning,
+              });
+            }}
           />
-          <Stack.Screen
-            name="WebReader"
-            component={WebReaderScreen}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="QaDetail"
-            component={QaDetailScreen}
-            options={{ title: '问题详情' }}
-          />
-          <Stack.Screen
-            name="BlogDetail"
-            component={BlogDetailScreen}
-            options={{ title: '博客正文' }}
-          />
-        </>
-      )}
-    </Stack.Navigator>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
 export default function App() {
+  const [currentRoute, setCurrentRoute] = useState('MainTabs');
+
+  const syncRoute = () => {
+    const r = navigationRef.getCurrentRoute()?.name;
+    if (r) setCurrentRoute(r);
+  };
+
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <NavigationContainer>
+        <NavigationContainer
+          ref={navigationRef}
+          onReady={syncRoute}
+          onStateChange={syncRoute}
+        >
           <StatusBar style="dark" />
-          <RootNavigator />
+          <RootNavigator currentRoute={currentRoute} />
         </NavigationContainer>
       </AuthProvider>
     </SafeAreaProvider>

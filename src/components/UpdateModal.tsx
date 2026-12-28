@@ -145,9 +145,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             >
               <Text style={styles.primaryText}>
                 {hasApk
-                  ? preferMirror
-                    ? `镜像加速下载 ${selectedFlavor.label} APK`
-                    : `直连下载 ${selectedFlavor.label} APK`
+                  ? `浏览器直接下载 ${selectedFlavor.label} APK (GitHub)`
                   : '前往 GitHub Actions 下载'}
               </Text>
             </TouchableOpacity>
