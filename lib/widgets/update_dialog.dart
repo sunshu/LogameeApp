@@ -14,7 +14,6 @@ class _UpdateDialogState extends State<UpdateDialog> {
   AppFlavor _selected = AppFlavor.flutter;
   final Map<AppFlavor, AppUpdateInfo> _cache = {};
   bool _loading = true;
-  bool _preferMirror = true;
 
   @override
   void initState() {
@@ -181,38 +180,6 @@ class _UpdateDialogState extends State<UpdateDialog> {
                           ),
                         ),
                 ),
-                if (hasApk) ...[
-                  const SizedBox(height: 10),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => setState(() => _preferMirror = !_preferMirror),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            _preferMirror
-                                ? '下载通道：Cloudflare 专属加速（防 443/404）'
-                                : '下载通道：GitHub 直连',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                          const Text(
-                            '切换',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.brandBlue,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 12),
                 FilledButton(
                   style: FilledButton.styleFrom(
@@ -228,19 +195,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
                           final raw = hasApk
                               ? info.apkDownloadUrl!
                               : info.releasePageUrl;
-                          final target = hasApk
-                              ? UpdateService.applyMirror(
-                                  raw,
-                                  preferMirror: _preferMirror,
-                                )
-                              : raw;
-                          _openUrl(target);
+                          _openUrl(raw);
                         },
                   child: Text(
                     hasApk
-                        ? (_preferMirror
-                            ? '镜像加速下载 ${_selected.label} APK'
-                            : '直连下载 ${_selected.label} APK')
+                        ? '浏览器直接下载 ${_selected.label} APK (GitHub)'
                         : '前往 GitHub Actions 下载',
                   ),
                 ),

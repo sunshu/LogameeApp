@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,10 @@ import '../theme/app_theme.dart';
 class LogameeService {
   LogameeService._();
   static final LogameeService instance = LogameeService._();
+
+  final StreamController<void> _sessionExpiredController =
+      StreamController<void>.broadcast();
+  Stream<void> get onSessionExpired => _sessionExpiredController.stream;
 
   static const _kTokens = 'logamee_auth_tokens';
   static const _kUser = 'logamee_current_user';
@@ -99,9 +104,20 @@ class LogameeService {
     final uri = Uri.parse('$kApiBaseUrl$path');
     final http.Response res;
     if (method == 'POST') {
-      res = await http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
+      res = await http
+          .post(uri, headers: headers, body: jsonEncode(body ?? {}))
+          .timeout(const Duration(seconds: 20));
     } else {
-      res = await http.get(uri, headers: headers);
+      res = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
+    }
+
+    if (res.statusCode == 401 &&
+        tokens != null &&
+        tokens.accessToken.isNotEmpty &&
+        !path.endsWith('/auth/login')) {
+      _sessionExpiredController.add(null);
     }
 
     if (res.statusCode < 200 || res.statusCode >= 300) {

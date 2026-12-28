@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/api_models.dart';
 import '../services/logamee_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/tts_settings_dialog.dart';
 import '../widgets/update_dialog.dart';
 import 'web_reader_screen.dart';
 
@@ -135,6 +136,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.divider),
                   _settingsRow(
+                    title: '听书语音设置',
+                    subtitle: '朗读音色、语速与试听',
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const TtsSettingsDialog(),
+                    ),
+                  ),
+                  const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.divider),
+                  _settingsRow(
                     title: '清理本地缓存',
                     subtitle: '清理本地接口与列表缓存',
                     onTap: _clearCache,
@@ -142,7 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.divider),
                   _settingsRow(
                     title: '检查版本更新',
-                    subtitle: '支持切换原生 / Flutter / RN 版 · Cloudflare 加速',
+                    subtitle: '支持切换原生 / Flutter / RN 版 · GitHub 直连下载',
                     onTap: () => showDialog<void>(
                       context: context,
                       builder: (_) => const UpdateDialog(),
@@ -240,7 +250,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 16),
             const Center(
               child: Text(
-                'LogameeApp · Flutter · v0.1.1',
+                'LogameeApp · Flutter · v0.1.2',
                 style: TextStyle(fontSize: 12, color: AppColors.muted),
               ),
             ),

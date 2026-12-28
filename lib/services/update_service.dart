@@ -61,7 +61,7 @@ class AppUpdateInfo {
 }
 
 class UpdateService {
-  static const String currentVersion = '0.1.0';
+  static const String currentVersion = '0.1.2';
   static const String repo = 'sunshu/LogameeApp';
   static const String cfCustomBase = 'https://logame-dl.danbaokid.com';
   static const String cfWorkersBase = 'https://logame-dl.sunshuformate.workers.dev';
@@ -69,22 +69,15 @@ class UpdateService {
       'https://api.github.com/repos/$repo/releases?per_page=20';
   static const String allReleasesWeb = 'https://github.com/$repo/releases';
 
-  static const List<String> mirrorPrefixes = [
-    '$cfCustomBase/',
-    '$cfWorkersBase/',
-  ];
-
   static String applyMirror(String rawUrl, {required bool preferMirror}) {
-    if (preferMirror && rawUrl.startsWith('https://github.com/')) {
-      return '${mirrorPrefixes.first}$rawUrl';
-    }
+    // Always open direct GitHub URL in browser so downloads never fail on unindexed mirrors
     return rawUrl;
   }
 
   static Future<AppUpdateInfo> checkRelease(AppFlavor flavor) async {
     for (final endpoint in [
-      '$cfCustomBase/api/releases',
       '$cfWorkersBase/api/releases',
+      '$cfCustomBase/api/releases',
       releasesApi,
     ]) {
       try {
