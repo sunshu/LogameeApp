@@ -76,6 +76,21 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (com.logamee.app.ui.PipVideoController.isFullscreenVideoActive) {
+            com.logamee.app.ui.PipVideoController.enterPip(this)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: android.content.res.Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        com.logamee.app.ui.PipVideoController.onPipModeChanged(isInPictureInPictureMode)
+    }
 }
 
 private enum class MainTab(

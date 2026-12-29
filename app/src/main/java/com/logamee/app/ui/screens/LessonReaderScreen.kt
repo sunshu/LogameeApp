@@ -202,14 +202,23 @@ fun LessonReaderScreen(
     var fullscreenContainer by remember { mutableStateOf<FrameLayout?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
+    val isInPipMode by com.logamee.app.ui.PipVideoController.isInPipMode.collectAsState()
+    var pipOverlayButton by remember { mutableStateOf<View?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(isInPipMode, pipOverlayButton) {
+        pipOverlayButton?.visibility = if (isInPipMode) View.GONE else View.VISIBLE
+    }
+
     fun exitFullscreen() {
         val decor = activity?.window?.decorView as? ViewGroup
         fullscreenContainer?.let { container ->
             decor?.removeView(container)
         }
         fullscreenContainer = null
+        pipOverlayButton = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
+        com.logamee.app.ui.PipVideoController.setFullscreenVideoActive(activity, false)
         activity?.let { act ->
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             WindowCompat.getInsetsController(act.window, act.window.decorView)
@@ -235,6 +244,35 @@ fun LessonReaderScreen(
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
             )
+            if (com.logamee.app.ui.PipVideoController.isPipSupported(act)) {
+                val density = act.resources.displayMetrics.density
+                val pipBtn = android.widget.TextView(act).apply {
+                    text = "画中画"
+                    setTextColor(AndroidColor.WHITE)
+                    textSize = 12f
+                    val padH = (12 * density).toInt()
+                    val padV = (6 * density).toInt()
+                    setPadding(padH, padV, padH, padV)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(AndroidColor.argb(150, 15, 23, 42))
+                        cornerRadius = 18 * density
+                        setStroke((1 * density).toInt(), AndroidColor.argb(90, 255, 255, 255))
+                    }
+                    setOnClickListener {
+                        com.logamee.app.ui.PipVideoController.enterPip(act)
+                    }
+                }
+                val btnParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.TOP or android.view.Gravity.END
+                ).apply {
+                    topMargin = (20 * density).toInt()
+                    marginEnd = (20 * density).toInt()
+                }
+                addView(pipBtn, btnParams)
+                pipOverlayButton = pipBtn
+            }
         }
         decor.addView(
             container,
@@ -245,6 +283,7 @@ fun LessonReaderScreen(
         )
         fullscreenContainer = container
         customViewCallback = callback
+        com.logamee.app.ui.PipVideoController.setFullscreenVideoActive(act, true)
 
         act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         WindowCompat.getInsetsController(act.window, act.window.decorView).apply {
