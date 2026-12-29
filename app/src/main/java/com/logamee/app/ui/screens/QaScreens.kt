@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,24 +79,29 @@ fun QaListScreen(
     var questions by remember { mutableStateOf<List<QaQuestionDto>>(emptyList()) }
     var page by remember { mutableStateOf(1) }
     var hasMore by remember { mutableStateOf(true) }
-    var isRefreshing by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(true) }
     var isLoadingMore by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var loadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    fun load(sort: String) {
+    fun load(sort: String, scrollToTop: Boolean = false) {
         loadJob?.cancel()
         loadJob = scope.launch {
             errorMsg = null
             page = 1
             hasMore = true
-            repository.getCachedQaQuestions(sort)?.let { questions = it }
+            repository.getCachedQaQuestions(sort)?.let { cached ->
+                questions = cached
+                if (scrollToTop) runCatching { listState.scrollToItem(0) }
+            }
             isRefreshing = true
             try {
                 val list = repository.getQaQuestions(page = 1, sortBy = sort)
                 questions = list
                 hasMore = list.size >= 15
+                if (scrollToTop) runCatching { listState.scrollToItem(0) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -106,7 +113,7 @@ fun QaListScreen(
     }
 
     fun loadMore() {
-        if (isLoadingMore || isRefreshing || !hasMore) return
+        if (isLoadingMore || isRefreshing || !hasMore || questions.isEmpty()) return
         scope.launch {
             isLoadingMore = true
             val nextPage = page + 1
@@ -126,7 +133,17 @@ fun QaListScreen(
         }
     }
 
-    LaunchedEffect(sortBy) { load(sortBy) }
+    LaunchedEffect(sortBy) { load(sortBy, scrollToTop = true) }
+
+    LaunchedEffect(listState, questions.size, hasMore, isRefreshing, isLoadingMore) {
+        if (questions.isEmpty() || !hasMore || isRefreshing || isLoadingMore) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { lastVisible ->
+                if (lastVisible >= questions.size - 3 && questions.isNotEmpty()) {
+                    loadMore()
+                }
+            }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -184,6 +201,7 @@ fun QaListScreen(
                     }
                 }
                 else -> LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -282,31 +300,28 @@ fun QaListScreen(
                         }
                     }
 
-                    item(key = "qa_load_more_footer") {
-                        LaunchedEffect(questions.size, hasMore) {
-                            if (hasMore && !isLoadingMore && !isRefreshing && questions.isNotEmpty()) {
-                                loadMore()
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            when {
-                                isLoadingMore -> CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                hasMore -> OutlinedButton(onClick = { loadMore() }) {
-                                    Text("加载更多")
+                    if (questions.isNotEmpty()) {
+                        item(key = "qa_load_more_footer") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when {
+                                    isLoadingMore -> CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    hasMore -> OutlinedButton(onClick = { loadMore() }) {
+                                        Text("加载更多")
+                                    }
+                                    else -> Text(
+                                        text = "已加载全部问答",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                questions.isNotEmpty() -> Text(
-                                    text = "已加载全部问答",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
                     }
