@@ -207,6 +207,14 @@ fun LessonReaderScreen(
 
     androidx.compose.runtime.LaunchedEffect(isInPipMode, pipOverlayButton) {
         pipOverlayButton?.visibility = if (isInPipMode) View.GONE else View.VISIBLE
+        if (!isInPipMode && fullscreenContainer != null) {
+            activity?.let { act ->
+                WindowCompat.getInsetsController(act.window, act.window.decorView).apply {
+                    systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
     }
 
     fun exitFullscreen() {
@@ -223,6 +231,14 @@ fun LessonReaderScreen(
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             WindowCompat.getInsetsController(act.window, act.window.decorView)
                 .show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.logamee.app.ui.PipVideoController.pipDismissedFlow.collect {
+            if (fullscreenContainer != null) {
+                exitFullscreen()
+            }
         }
     }
 

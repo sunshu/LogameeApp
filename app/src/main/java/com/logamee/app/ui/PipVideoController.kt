@@ -17,6 +17,14 @@ object PipVideoController {
     private val _isInPipMode = MutableStateFlow(false)
     val isInPipMode: StateFlow<Boolean> = _isInPipMode.asStateFlow()
 
+    private val _pipDismissedEvents = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val pipDismissedFlow: kotlinx.coroutines.flow.SharedFlow<Unit> = _pipDismissedEvents
+
+    fun onPipDismissed() {
+        _isInPipMode.value = false
+        _pipDismissedEvents.tryEmit(Unit)
+    }
+
     fun isPipSupported(activity: Activity?): Boolean {
         if (activity == null) return false
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&

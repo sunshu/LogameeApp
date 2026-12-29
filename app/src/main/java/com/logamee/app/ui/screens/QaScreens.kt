@@ -100,7 +100,7 @@ fun QaListScreen(
             try {
                 val list = repository.getQaQuestions(page = 1, sortBy = sort)
                 questions = list
-                hasMore = list.size >= 15
+                hasMore = list.size >= 10
                 if (scrollToTop) runCatching { listState.scrollToItem(0) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -124,9 +124,13 @@ fun QaListScreen(
                     } else {
                         val existingIds = questions.map { it.id }.toSet()
                         val fresh = more.filter { it.id !in existingIds }
-                        questions = questions + fresh
-                        page = nextPage
-                        hasMore = more.size >= 15
+                        if (fresh.isEmpty()) {
+                            hasMore = false
+                        } else {
+                            questions = questions + fresh
+                            page = nextPage
+                            hasMore = more.size >= 10
+                        }
                     }
                 }
             isLoadingMore = false

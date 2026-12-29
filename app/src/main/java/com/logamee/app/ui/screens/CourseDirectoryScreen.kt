@@ -102,6 +102,11 @@ fun CourseDirectoryScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var activeTab by remember { mutableIntStateOf(0) }
+    var isDownloadMode by remember { mutableStateOf(false) }
+    var extraQaQuestions by remember(courseId) { mutableStateOf<List<QaQuestionDto>>(emptyList()) }
+    var qaPage by remember(courseId) { mutableIntStateOf(1) }
+    var isLoadingMoreQa by remember(courseId) { mutableStateOf(false) }
+    var hasMoreQa by remember(courseId) { mutableStateOf(true) }
     val expandedChapters = remember { mutableStateMapOf<Int, Boolean>() }
     val downloadingLessons = remember { mutableStateMapOf<Int, Boolean>() }
     val downloadingChapters = remember { mutableStateMapOf<Int, String>() }
@@ -130,12 +135,39 @@ fun CourseDirectoryScreen(
             runCatching { repository.getCourseDirectory(courseId) }
                 .onSuccess { data ->
                     bundle = data
+                    extraQaQuestions = emptyList()
+                    qaPage = 1
+                    hasMoreQa = data.qaQuestions.size < data.qaTotal || data.qaQuestions.size >= 10
                     ensureDefaultExpanded(data)
                 }
                 .onFailure { e ->
                     if (bundle == null) errorMsg = e.message ?: "加载课程目录失败"
                 }
             isRefreshing = false
+        }
+    }
+
+    fun loadMoreQa() {
+        if (isLoadingMoreQa || !hasMoreQa) return
+        val baseIds = bundle?.qaQuestions?.map { it.id }.orEmpty().toSet()
+        val extraIds = extraQaQuestions.map { it.id }.toSet()
+        scope.launch {
+            isLoadingMoreQa = true
+            val nextPage = qaPage + 1
+            runCatching { repository.getQaQuestions(page = nextPage, sortBy = "latest", courseId = courseId) }
+                .onSuccess { more ->
+                    val fresh = more.filter { it.id !in baseIds && it.id !in extraIds }
+                    if (fresh.isEmpty()) {
+                        hasMoreQa = false
+                    } else {
+                        extraQaQuestions = extraQaQuestions + fresh
+                        qaPage = nextPage
+                        val totalLoaded = baseIds.size + extraQaQuestions.size
+                        val expectedTotal = bundle?.qaTotal ?: 0
+                        hasMoreQa = (expectedTotal > 0 && totalLoaded < expectedTotal) || more.size >= 10
+                    }
+                }
+            isLoadingMoreQa = false
         }
     }
 
@@ -161,6 +193,19 @@ fun CourseDirectoryScreen(
                         )
                     },
                     actions = {
+                        if (activeTab == 0 && bundle != null) {
+                            if (isDownloadMode) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { isDownloadMode = false }
+                                ) {
+                                    Text("完成", fontWeight = FontWeight.SemiBold)
+                                }
+                            } else {
+                                IconButton(onClick = { isDownloadMode = true }) {
+                                    Icon(Icons.Default.Download, contentDescription = "离线缓存")
+                                }
+                            }
+                        }
                         IconButton(onClick = { load() }) {
                             Icon(Icons.Default.Refresh, contentDescription = "刷新")
                         }
@@ -377,6 +422,24 @@ fun CourseDirectoryScreen(
                     }
 
                     if (activeTab == 0) {
+                        if (isDownloadMode) {
+                            item(key = "download_mode_banner") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "离线缓存模式：点击章节右侧云朵可整章缓存，或展开后单节缓存",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
                         itemsIndexed(data.chapters, key = { _, ch -> ch.id }) { index, chapter ->
                             val isExpanded = expandedChapters[chapter.id] == true
                             val chapterProgress = downloadingChapters[chapter.id]
@@ -384,6 +447,7 @@ fun CourseDirectoryScreen(
                                 index = index + 1,
                                 chapter = chapter,
                                 isExpanded = isExpanded,
+                                isDownloadMode = isDownloadMode,
                                 completedSet = completedSet,
                                 downloadedSet = downloadedLessonIds,
                                 downloadingLessons = downloadingLessons,
@@ -439,7 +503,8 @@ fun CourseDirectoryScreen(
                             )
                         }
                     } else {
-                        if (data.qaQuestions.isEmpty()) {
+                        val allCourseQa = data.qaQuestions + extraQaQuestions
+                        if (allCourseQa.isEmpty()) {
                             item {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().padding(32.dp),
@@ -449,8 +514,31 @@ fun CourseDirectoryScreen(
                                 }
                             }
                         } else {
-                            items(data.qaQuestions, key = { it.id }) { qa ->
+                            items(allCourseQa, key = { it.id }) { qa ->
                                 CourseQaItemCard(qa = qa, onClick = { onOpenQaDetail(qa.id) })
+                            }
+                            item(key = "course_qa_load_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    when {
+                                        isLoadingMoreQa -> CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        hasMoreQa -> OutlinedButton(onClick = { loadMoreQa() }) {
+                                            Text("加载更多答疑")
+                                        }
+                                        else -> Text(
+                                            text = "已加载全部答疑 (${allCourseQa.size})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -481,6 +569,7 @@ private fun ChapterAccordionItem(
     index: Int,
     chapter: ChapterDto,
     isExpanded: Boolean,
+    isDownloadMode: Boolean,
     completedSet: Set<Int>,
     downloadedSet: Set<Int>,
     downloadingLessons: Map<Int, Boolean>,
@@ -508,7 +597,7 @@ private fun ChapterAccordionItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
-                    .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                    .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -554,12 +643,12 @@ private fun ChapterAccordionItem(
                         modifier = Modifier.padding(horizontal = 8.dp).size(18.dp),
                         strokeWidth = 2.dp
                     )
-                } else {
+                } else if (isDownloadMode) {
                     IconButton(onClick = onDownloadChapter) {
                         Icon(
                             imageVector = if (allDownloaded) Icons.Default.CloudDone else Icons.Default.CloudDownload,
                             contentDescription = if (allDownloaded) "本章已离线缓存" else "缓存整章",
-                            tint = if (allDownloaded) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (allDownloaded) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -574,7 +663,7 @@ private fun ChapterAccordionItem(
                     contentDescription = if (isExpanded) "收起" else "展开",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(end = 6.dp)
+                        .padding(end = 4.dp)
                         .rotate(arrowRotation)
                 )
             }
@@ -598,7 +687,7 @@ private fun ChapterAccordionItem(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onLessonClick(lesson) }
-                                .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                                .padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (isDone) {
@@ -649,7 +738,7 @@ private fun ChapterAccordionItem(
                             }
                             if (isLessonDownloading) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.padding(horizontal = 10.dp).size(18.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp).size(18.dp),
                                     strokeWidth = 2.dp
                                 )
                             } else if (isDownloaded) {
@@ -657,7 +746,6 @@ private fun ChapterAccordionItem(
                                     color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
-                                        .padding(end = 6.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { onOpenOffline(lesson) }
                                 ) {
@@ -679,12 +767,12 @@ private fun ChapterAccordionItem(
                                         )
                                     }
                                 }
-                            } else {
+                            } else if (isDownloadMode) {
                                 IconButton(onClick = { onDownloadLesson(lesson) }) {
                                     Icon(
                                         imageVector = Icons.Default.Download,
                                         contentDescription = "缓存本节",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }

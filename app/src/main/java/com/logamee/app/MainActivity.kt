@@ -91,6 +91,13 @@ class MainActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         com.logamee.app.ui.PipVideoController.onPipModeChanged(isInPictureInPictureMode)
     }
+
+    override fun onStop() {
+        super.onStop()
+        if (com.logamee.app.ui.PipVideoController.isInPipMode.value) {
+            com.logamee.app.ui.PipVideoController.onPipDismissed()
+        }
+    }
 }
 
 private enum class MainTab(
